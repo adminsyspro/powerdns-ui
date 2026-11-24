@@ -13,7 +13,7 @@ to Nginx servers automatically.
 
 In the Infisical web UI:
 
-1. **Organization → Machine Identities** → create (e.g. `nginx-proxcenter`)
+1. **Organization → Machine Identities** → create (e.g. `nginx-app1`)
 2. Click the identity → **Authentication** → add **Universal Auth** → copy **Client ID** and **Client Secret**
 3. **Project → Access Control** → add the identity
 4. Create a **custom role** restricted to the specific certificate path(s) this server needs:
@@ -47,7 +47,7 @@ Infisical and becomes a directory under `/etc/nginx/ssl/`.
 For a server that needs multiple certificates:
 
 ```
-INFISICAL_CERT_NAMES="app1-api-infra app2-api-infra"
+INFISICAL_CERT_NAMES="app1-example-internal app2-example-internal"
 ```
 
 ## 3. Deploy the sync script
@@ -190,7 +190,7 @@ PowerDNS-UI                    Infisical                     Nginx server
 ## Segmentation
 
 - Each Nginx server has its own Machine Identity
-- Each identity is scoped to specific certificate paths (e.g. `/DATACENTER/proxcenter-api-infra/**`)
+- Each identity is scoped to specific certificate paths (e.g. `/DATACENTER/app1-example-internal/**`)
 - A server can only pull the certificates listed in its `INFISICAL_CERT_NAMES`
 - PowerDNS-UI pushes to all folders with a single writer identity
 

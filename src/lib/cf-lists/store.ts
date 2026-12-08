@@ -39,8 +39,11 @@ const PRUNED_OUTCOMES: ReadonlySet<RunOutcome> = new Set<RunOutcome>(['noop', 's
 const DEFAULT_MAX_REMOVALS = 20;
 const DEFAULT_MAX_CHANGE_PCT = 10;
 
-// foreign_keys is not enabled in this app, so REFERENCES is documentation only:
-// the delete functions below remove child rows explicitly.
+// better-sqlite3 enables foreign_keys by default, so these REFERENCES are
+// enforced: a list sync needs an existing integration, and an integration
+// cannot be deleted while list syncs point at it (the integration DELETE route
+// calls deleteListSyncsForIntegration first). Child rows are still removed
+// explicitly so the behaviour doesn't depend on the pragma.
 export function initCfListsSchema(db: Db): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS cf_list_syncs (

@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { seedDefaultAdmin } from '@/lib/auth/seed';
 import { cryptoSanityCheck } from '@/lib/crypto';
+import { initCfListsSchema } from '@/lib/cf-lists/store';
 import { migrateDistribution } from '@/lib/certs/distribution/schema';
 
 let db: Database.Database | null = null;
@@ -529,4 +530,6 @@ function initSchema(db: Database.Database) {
   if (!sanity.ok) {
     console.warn(`[crypto] ${sanity.message}`);
   }
+
+  initCfListsSchema(db);
 }

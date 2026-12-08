@@ -57,6 +57,9 @@ data/
 # Internal design docs (specs / implementation plans) — keep local only.
 # This is a PUBLIC repo; these describe the security model and must not be published.
 docs/superpowers/
+docs/plan-*.md
+docs/*-plan.md
+docs/*-design.md
 
 # Local dev / subagent-driven scratch artifacts (never commit)
 .superpowers/

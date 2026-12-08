@@ -7,6 +7,7 @@ import {
 import { getZoneAccountByIdAndServer, setZoneAccountInCache } from '@/lib/cache/zones';
 import { handleZoneDeleted } from '@/lib/integrations/sync';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
+import { notifyPdnsWrite } from '@/lib/cf-lists/worker';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -62,6 +63,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
       method: 'PATCH',
       body: JSON.stringify(body),
     });
+    if (response.ok) try { notifyPdnsWrite(conn.url); } catch { /* never block the response */ }
     if (response.ok) {
       const rrsets: any[] = Array.isArray(body.rrsets) ? body.rrsets : [];
       const changeList = rrsets.slice(0, 5)
@@ -110,6 +112,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
       method: 'PUT',
       body: JSON.stringify(body),
     });
+    if (response.ok) try { notifyPdnsWrite(conn.url); } catch { /* never block the response */ }
     if (response.ok && body.account !== undefined && String(body.account) !== (account ?? '')) {
       setZoneAccountInCache(conn.url, id, String(body.account));
     }
@@ -139,6 +142,7 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
     const response = await pdnsProxy(request, `/servers/${conn.serverId}/zones/${id}`, {
       method: 'DELETE',
     });
+    if (response.ok || response.status === 204) try { notifyPdnsWrite(conn.url); } catch { /* never block the response */ }
     if (response.ok || response.status === 204) {
       // Best-effort: apply each integration's delete policy (default keeps
       // the remote zone and flags the link as orphan).

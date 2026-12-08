@@ -3,6 +3,7 @@ import { pdnsProxy, forwardPdnsResponse, getConnectionFromRequest } from '@/lib/
 import { getAuthContextFromHeaders, requireAuth, requireCreateInGroup, canSeeAllZones, AuthzError, authzErrorResponse } from '@/lib/auth/authz';
 import { autoProvisionZone } from '@/lib/integrations/sync';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
+import { notifyPdnsWrite } from '@/lib/cf-lists/worker';
 
 // GET /api/pdns/zones - List all zones
 export async function GET(request: NextRequest) {
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
       method: 'POST',
       body: JSON.stringify(body),
     });
+    if (response.ok) try { notifyPdnsWrite(conn.url); } catch { /* never block the response */ }
     if (response.ok && typeof body.name === 'string') {
       // Best-effort: replicate the new zone to active integrations in scope.
       const zoneName = body.name.endsWith('.') ? body.name : `${body.name}.`;

@@ -148,7 +148,7 @@ export function ListSyncDialog({
                 <Label>Cloudflare integration</Label>
                 <div className="flex items-center gap-2">
                   <Select value={integrationId} onValueChange={setIntegrationId}>
-                    <SelectTrigger><SelectValue placeholder="Select an integration" /></SelectTrigger>
+                    <SelectTrigger className="min-w-0 flex-1 justify-between text-left"><SelectValue placeholder="Select an integration" /></SelectTrigger>
                     <SelectContent>
                       {integrations.map((i) => (
                         <SelectItem key={i.id} value={i.id}>{i.name} ({i.config.accountId})</SelectItem>

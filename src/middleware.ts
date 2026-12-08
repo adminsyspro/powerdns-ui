@@ -18,6 +18,19 @@ const OPERATOR_EXTRA_PAGES = ['/compliance'];
 // Proxy paths use X-API-Key auth, not JWT — handled in route handlers
 const PROXY_PATHS = ['/api/v1/', '/api/health/pdns', '/api/info/allowed'];
 
+// Identity headers the session branch below sets from the verified JWT. Route
+// handlers trust them (lib/auth/authz.ts), so a client must never be able to
+// supply them: they are removed on every path that skips session auth.
+const IDENTITY_HEADERS = [
+  'x-user-id', 'x-user-role', 'x-user-name', 'x-user-email', 'x-user-groups', 'x-user-session-version',
+];
+
+function withoutIdentityHeaders(request: NextRequest): Headers {
+  const headers = new Headers(request.headers);
+  for (const name of IDENTITY_HEADERS) headers.delete(name);
+  return headers;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -28,21 +41,25 @@ export async function middleware(request: NextRequest) {
   const hasApiKey = request.headers.has('X-API-Key') || request.headers.has('x-api-key');
   if (hasApiKey) {
     if (pathname === '/api') {
-      return NextResponse.rewrite(new URL('/api/v1/servers/localhost', request.url));
+      return NextResponse.rewrite(new URL('/api/v1/servers/localhost', request.url), {
+        request: { headers: withoutIdentityHeaders(request) },
+      });
     }
     if (pathname.startsWith('/servers/')) {
-      return NextResponse.rewrite(new URL(`/api/v1${pathname}`, request.url));
+      return NextResponse.rewrite(new URL(`/api/v1${pathname}`, request.url), {
+        request: { headers: withoutIdentityHeaders(request) },
+      });
     }
   }
 
   // Skip public paths
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: withoutIdentityHeaders(request) } });
   }
 
   // Proxy API paths — bypass JWT, auth via X-API-Key in route handlers
   if (PROXY_PATHS.some((p) => pathname.startsWith(p))) {
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: withoutIdentityHeaders(request) } });
   }
 
   const token = request.cookies.get(COOKIE_NAME)?.value;
@@ -106,5 +123,11 @@ export const config = {
      * - favicon.ico, public assets
      */
     '/((?!_next|favicon\\.ico|powerdns-logo\\.png|avatars|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    /*
+     * SECURITY: every API path, even when its last segment looks like a static
+     * file (/api/users/<id>.png). The pattern above would skip those, and a
+     * skipped request reaches its handler with client-supplied x-user-* headers.
+     */
+    '/api/:path*',
   ],
 };

@@ -1,7 +1,6 @@
 import { randomUUID } from 'crypto';
 import type Database from 'better-sqlite3';
 import { getDb } from '@/lib/cache/db';
-import { encrypt, decryptStrict } from '@/lib/crypto';
 import type { ListRule } from './types';
 import type { ListDiff } from './diff';
 
@@ -10,11 +9,9 @@ export type ListStatus = 'never' | 'in-sync' | 'drift' | 'pending' | 'error';
 export type RunTrigger = 'cycle' | 'pdns-write' | 'manual' | 'rollback';
 export type RunOutcome = 'noop' | 'simulated' | 'applied' | 'blocked' | 'invalid-source' | 'failed';
 
-/** Never carries the token. */
-export interface WafAccount { id: string; name: string; accountId: string; createdAt: number; updatedAt: number }
 export interface PendingDiff extends ListDiff { reason: string; computedAt: number }
 export interface ListSync {
-  id: string; wafAccountId: string; connectionId: string; listId: string; listName: string;
+  id: string; integrationId: string; connectionId: string; listId: string; listName: string;
   rule: ListRule; mode: ListMode; maxRemovals: number; maxChangePct: number; status: ListStatus;
   statusMessage: string | null; itemCount: number | null; pendingDiff: PendingDiff | null; lastRunAt: number | null;
 }
@@ -46,18 +43,9 @@ const DEFAULT_MAX_CHANGE_PCT = 10;
 // the delete functions below remove child rows explicitly.
 export function initCfListsSchema(db: Db): void {
   db.exec(`
-    CREATE TABLE IF NOT EXISTS cf_waf_accounts (
-      id            TEXT PRIMARY KEY,
-      name          TEXT NOT NULL,
-      account_id    TEXT NOT NULL,
-      lists_token   TEXT NOT NULL,
-      created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
-      updated_at    INTEGER NOT NULL DEFAULT (unixepoch())
-    );
-
     CREATE TABLE IF NOT EXISTS cf_list_syncs (
       id              TEXT PRIMARY KEY,
-      waf_account_id  TEXT NOT NULL REFERENCES cf_waf_accounts(id) ON DELETE CASCADE,
+      integration_id  TEXT NOT NULL REFERENCES integrations(id),
       connection_id   TEXT NOT NULL,
       list_id         TEXT NOT NULL,
       list_name       TEXT NOT NULL,
@@ -72,7 +60,7 @@ export function initCfListsSchema(db: Db): void {
       last_run_at     INTEGER,
       created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
       updated_at      INTEGER NOT NULL DEFAULT (unixepoch()),
-      UNIQUE (waf_account_id, list_id)
+      UNIQUE (list_id)
     );
 
     CREATE TABLE IF NOT EXISTS cf_list_runs (
@@ -92,80 +80,17 @@ export function initCfListsSchema(db: Db): void {
   `);
 }
 
-// ---------- WAF accounts ----------
-
-interface AccountRow { id: string; name: string; account_id: string; lists_token: string; created_at: number; updated_at: number }
-
-function toAccount(r: AccountRow): WafAccount {
-  return { id: r.id, name: r.name, accountId: r.account_id, createdAt: r.created_at, updatedAt: r.updated_at };
-}
-
-export function createWafAccount(
-  i: { name: string; accountId: string; token: string }, db: Db = getDb(),
-): WafAccount {
-  const id = randomUUID();
-  db.prepare('INSERT INTO cf_waf_accounts (id, name, account_id, lists_token) VALUES (?,?,?,?)')
-    .run(id, i.name, i.accountId, encrypt(i.token));
-  return getWafAccount(id, db)!;
-}
-
-export function updateWafAccount(
-  id: string, p: { name?: string; accountId?: string; token?: string }, db: Db = getDb(),
-): WafAccount | undefined {
-  if (!getWafAccount(id, db)) return undefined;
-  const sets: string[] = [];
-  const params: unknown[] = [];
-  if (p.name !== undefined) { sets.push('name = ?'); params.push(p.name); }
-  if (p.accountId !== undefined) { sets.push('account_id = ?'); params.push(p.accountId); }
-  if (p.token !== undefined) { sets.push('lists_token = ?'); params.push(encrypt(p.token)); }
-  if (sets.length) {
-    sets.push('updated_at = unixepoch()');
-    db.prepare(`UPDATE cf_waf_accounts SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
-  }
-  return getWafAccount(id, db);
-}
-
-export function deleteWafAccount(id: string, db: Db = getDb()): void {
-  db.transaction(() => {
-    db.prepare('DELETE FROM cf_list_runs WHERE list_sync_id IN (SELECT id FROM cf_list_syncs WHERE waf_account_id = ?)').run(id);
-    db.prepare('DELETE FROM cf_list_syncs WHERE waf_account_id = ?').run(id);
-    db.prepare('DELETE FROM cf_waf_accounts WHERE id = ?').run(id);
-  })();
-}
-
-export function listWafAccounts(db: Db = getDb()): WafAccount[] {
-  return (db.prepare('SELECT * FROM cf_waf_accounts ORDER BY name').all() as AccountRow[]).map(toAccount);
-}
-
-export function getWafAccount(id: string, db: Db = getDb()): WafAccount | undefined {
-  const r = db.prepare('SELECT * FROM cf_waf_accounts WHERE id = ?').get(id) as AccountRow | undefined;
-  return r ? toAccount(r) : undefined;
-}
-
-/** undefined if the account is missing or the stored token cannot be decrypted. */
-export function getWafAccountToken(id: string, db: Db = getDb()): string | undefined {
-  const r = db.prepare('SELECT lists_token FROM cf_waf_accounts WHERE id = ?').get(id) as { lists_token: string } | undefined;
-  if (!r) return undefined;
-  try {
-    // decryptStrict: plain decrypt() returns garbage input verbatim, which
-    // would be sent to Cloudflare as a bearer token.
-    return decryptStrict(r.lists_token);
-  } catch {
-    return undefined;
-  }
-}
-
 // ---------- List syncs ----------
 
 interface SyncRow {
-  id: string; waf_account_id: string; connection_id: string; list_id: string; list_name: string;
+  id: string; integration_id: string; connection_id: string; list_id: string; list_name: string;
   rule: string; mode: string; max_removals: number; max_change_pct: number; status: string;
   status_message: string | null; item_count: number | null; pending_diff: string | null; last_run_at: number | null;
 }
 
 function toSync(r: SyncRow): ListSync {
   return {
-    id: r.id, wafAccountId: r.waf_account_id, connectionId: r.connection_id, listId: r.list_id,
+    id: r.id, integrationId: r.integration_id, connectionId: r.connection_id, listId: r.list_id,
     listName: r.list_name, rule: safeParse<ListRule>(r.rule, { ips: [], wwwApex: true }), mode: r.mode as ListMode,
     maxRemovals: r.max_removals, maxChangePct: r.max_change_pct, status: r.status as ListStatus,
     statusMessage: r.status_message, itemCount: r.item_count,
@@ -176,16 +101,16 @@ function toSync(r: SyncRow): ListSync {
 
 export function createListSync(
   i: {
-    wafAccountId: string; connectionId: string; listId: string; listName: string; rule: ListRule;
+    integrationId: string; connectionId: string; listId: string; listName: string; rule: ListRule;
     maxRemovals?: number; maxChangePct?: number;
   },
   db: Db = getDb(),
 ): ListSync {
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO cf_list_syncs (id, waf_account_id, connection_id, list_id, list_name, rule, max_removals, max_change_pct)
+    `INSERT INTO cf_list_syncs (id, integration_id, connection_id, list_id, list_name, rule, max_removals, max_change_pct)
      VALUES (?,?,?,?,?,?,?,?)`,
-  ).run(id, i.wafAccountId, i.connectionId, i.listId, i.listName, JSON.stringify(i.rule),
+  ).run(id, i.integrationId, i.connectionId, i.listId, i.listName, JSON.stringify(i.rule),
     i.maxRemovals ?? DEFAULT_MAX_REMOVALS, i.maxChangePct ?? DEFAULT_MAX_CHANGE_PCT);
   return getListSync(id, db)!;
 }
@@ -214,6 +139,14 @@ export function deleteListSync(id: string, db: Db = getDb()): void {
   db.transaction(() => {
     db.prepare('DELETE FROM cf_list_runs WHERE list_sync_id = ?').run(id);
     db.prepare('DELETE FROM cf_list_syncs WHERE id = ?').run(id);
+  })();
+}
+
+/** Removes an integration's list syncs and their runs (Cloudflare lists are never touched). */
+export function deleteListSyncsForIntegration(integrationId: string, db: Db = getDb()): void {
+  db.transaction(() => {
+    db.prepare('DELETE FROM cf_list_runs WHERE list_sync_id IN (SELECT id FROM cf_list_syncs WHERE integration_id = ?)').run(integrationId);
+    db.prepare('DELETE FROM cf_list_syncs WHERE integration_id = ?').run(integrationId);
   })();
 }
 

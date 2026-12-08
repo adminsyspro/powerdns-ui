@@ -2,12 +2,13 @@ import type Database from 'better-sqlite3';
 import { getDb } from '@/lib/cache/db';
 import { logActivity } from '@/lib/activity/log';
 import { getConnectionById } from '@/lib/integrations/connections';
+import { getIntegration, getIntegrationCredentials } from '@/lib/integrations/store';
 import { addListItems, deleteListItems, getListItems } from './cloudflare-lists';
 import { checkSource, checkThresholds, computeDiff, diffToken, isEmptyDiff, type ListDiff } from './diff';
 import { validateRule } from './membership';
 import { fetchDesiredHostnames, pdnsSearchFn } from './pdns-source';
 import {
-  getListSync, getWafAccount, getWafAccountToken, insertRun, lastAppliedRun, setListState, updateListSync,
+  getListSync, insertRun, lastAppliedRun, setListState, updateListSync,
   updateRunOutcome,
   type ListStatus, type ListSync, type PendingDiff, type RunOutcome, type RunTrigger,
 } from './store';
@@ -17,6 +18,8 @@ export interface SyncDeps {
   db: Database.Database;
   /** undefined = the PDNS connection was deleted. */
   searchFor(connectionId: string): SearchFn | undefined;
+  /** undefined = integration missing, or token / account id missing or unreadable. */
+  credentialsFor(integrationId: string): { token: string; accountId: string } | undefined;
   cf: { getItems: typeof getListItems; deleteItems: typeof deleteListItems; addItems: typeof addListItems };
   /** Seconds since epoch. */
   now(): number;
@@ -48,6 +51,11 @@ export function defaultDeps(): SyncDeps {
     searchFor: (connectionId) => {
       const conn = getConnectionById(connectionId);
       return conn ? pdnsSearchFn(conn) : undefined;
+    },
+    credentialsFor: (integrationId) => {
+      const token = getIntegrationCredentials(integrationId)?.apiToken;
+      const accountId = getIntegration(integrationId)?.config.accountId;
+      return token && accountId ? { token, accountId } : undefined;
     },
     cf: { getItems: getListItems, deleteItems: deleteListItems, addItems: addListItems },
     now: () => Math.floor(Date.now() / 1000),
@@ -81,13 +89,12 @@ interface CfState { accountId: string; token: string; current: string[]; idsByHo
 type Read<T> = { ok: true; value: T } | { ok: false; reason: string };
 
 async function readCloudflare(list: ListSync, deps: SyncDeps): Promise<Read<CfState>> {
-  const account = getWafAccount(list.wafAccountId, deps.db);
-  if (!account) return { ok: false, reason: 'Cloudflare account not found' };
-  const token = getWafAccountToken(list.wafAccountId, deps.db);
-  if (!token) return { ok: false, reason: 'Cloudflare token missing or unreadable' };
+  const creds = deps.credentialsFor(list.integrationId);
+  if (!creds?.token || !creds.accountId) return { ok: false, reason: 'Cloudflare integration, token or account id missing or unreadable' };
+  const { token, accountId } = creds;
   let items;
   try {
-    items = await deps.cf.getItems(token, account.accountId, list.listId);
+    items = await deps.cf.getItems(token, accountId, list.listId);
   } catch (e) {
     return { ok: false, reason: `Cloudflare read failed: ${errorText(e, token)}` };
   }
@@ -99,7 +106,7 @@ async function readCloudflare(list: ListSync, deps: SyncDeps): Promise<Read<CfSt
   }
   return {
     ok: true,
-    value: { accountId: account.accountId, token, current: [...idsByHost.keys()].sort(), idsByHost, count: items.length },
+    value: { accountId, token, current: [...idsByHost.keys()].sort(), idsByHost, count: items.length },
   };
 }
 

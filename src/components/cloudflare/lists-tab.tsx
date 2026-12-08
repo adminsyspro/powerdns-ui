@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, FlaskConical, Eye, History, Undo2, ShieldCheck } from 'lucide-react';
+import { Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, FlaskConical, Eye, History, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,10 +14,10 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { cfFetch, type ListSyncRow, type RunResultDto } from './cf-api';
 import { DiffDialog, ListDiffView, type DiffDialogState } from './list-diff-view';
 import { ListRunsTable } from './list-runs-table';
-import { WafAccountDialog } from './waf-account-dialog';
 import { ListSyncDialog } from './list-sync-dialog';
 import { ListSyncSettingsCard } from './list-sync-settings-card';
-import type { ListRun, ListStatus, WafAccount } from '@/lib/cf-lists/store';
+import type { ListRun, ListStatus } from '@/lib/cf-lists/store';
+import type { IntegrationRow } from '@/lib/integrations/types';
 import type { ListDiff } from '@/lib/cf-lists/diff';
 
 const STATUS: Record<ListStatus, { label: string; className: string }> = {
@@ -62,28 +62,26 @@ const STALE_NOTICE = 'The data changed since you reviewed it. This is the new di
 
 export function ListsTab() {
   const { confirm, ConfirmDialog } = useConfirm();
-  const [accounts, setAccounts] = React.useState<WafAccount[]>([]);
+  const [integrations, setIntegrations] = React.useState<IntegrationRow[]>([]);
   const [lists, setLists] = React.useState<ListSyncRow[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [info, setInfo] = React.useState<string | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
-  const [testMsg, setTestMsg] = React.useState<{ id: string; ok: boolean; text: string } | null>(null);
 
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [runs, setRuns] = React.useState<ListRun[]>([]);
 
-  const [accountDialog, setAccountDialog] = React.useState<{ open: boolean; account: WafAccount | null }>({ open: false, account: null });
   const [listDialog, setListDialog] = React.useState<{ open: boolean; list: ListSyncRow | null }>({ open: false, list: null });
   const [flow, setFlow] = React.useState<Flow | null>(null);
   const [flowBusy, setFlowBusy] = React.useState(false);
 
   const load = React.useCallback(async () => {
     const [a, l] = await Promise.all([
-      cfFetch<WafAccount[]>('/api/cf-waf/accounts'),
+      cfFetch<IntegrationRow[]>('/api/integrations'),
       cfFetch<ListSyncRow[]>('/api/cf-waf/list-syncs'),
     ]);
-    if (a.ok && a.data) setAccounts(a.data);
+    if (a.ok && a.data) setIntegrations(a.data.filter((i) => i.provider === 'cloudflare'));
     if (l.ok && l.data) setLists(l.data);
     setError(a.error ?? l.error ?? null);
     setLoading(false);
@@ -199,27 +197,6 @@ export function ListsTab() {
     load();
   };
 
-  const deleteAccount = async (a: WafAccount) => {
-    const ok = await confirm({
-      title: 'Delete WAF account',
-      description: `Delete "${a.name}" and all of its list syncs and run history? Cloudflare lists are left untouched.`,
-      confirmLabel: 'Delete', variant: 'destructive',
-    });
-    if (!ok) return;
-    const res = await cfFetch(`/api/cf-waf/accounts/${a.id}`, { method: 'DELETE' });
-    if (!res.ok) fail(res.error); else setError(null);
-    load();
-  };
-
-  const testAccount = async (a: WafAccount) => {
-    setTestMsg(null);
-    const res = await cfFetch<{ ok: boolean; lists?: number; error?: string }>(`/api/cf-waf/accounts/${a.id}/test`, { method: 'POST' });
-    if (res.data?.ok) setTestMsg({ id: a.id, ok: true, text: `Token OK (${res.data.lists ?? 0} lists visible)` });
-    else setTestMsg({ id: a.id, ok: false, text: res.data?.error ?? res.error ?? 'Test failed' });
-  };
-
-  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? '?';
-
   const dialogState: DiffDialogState | null = !flow ? null : flow.kind === 'view'
     ? {
         title: `Pending diff - ${flow.list.listName}`, diff: flow.diff, reason: flow.reason, canConfirm: false,
@@ -246,42 +223,6 @@ export function ListsTab() {
 
         <ListSyncSettingsCard />
 
-        {/* WAF accounts */}
-        <Card>
-          <CardHeader className="flex flex-row items-start justify-between space-y-0">
-            <div>
-              <CardTitle className="text-base">WAF accounts</CardTitle>
-              <CardDescription>Cloudflare accounts whose lists are synced from PowerDNS.</CardDescription>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={load}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
-              <Button size="sm" onClick={() => setAccountDialog({ open: true, account: null })}>
-                <Plus className="mr-2 h-4 w-4" />Account
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : accounts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No WAF account yet.</p>
-            ) : accounts.map((a) => (
-              <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
-                <span className="font-medium">{a.name}</span>
-                <span className="text-xs text-muted-foreground">{a.accountId}</span>
-                {testMsg?.id === a.id && (
-                  <span className={`text-xs ${testMsg.ok ? 'text-green-600' : 'text-destructive'}`}>{testMsg.text}</span>
-                )}
-                <div className="ml-auto flex gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => testAccount(a)}><ShieldCheck className="mr-1 h-4 w-4" />Test</Button>
-                  <Button variant="ghost" size="sm" onClick={() => setAccountDialog({ open: true, account: a })}><Pencil className="mr-1 h-4 w-4" />Edit</Button>
-                  <Button variant="ghost" size="sm" onClick={() => deleteAccount(a)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
         {/* Synced lists */}
         <Card>
           <CardHeader className="flex flex-row items-start justify-between space-y-0">
@@ -289,14 +230,14 @@ export function ListsTab() {
               <CardTitle className="text-base">Synced lists</CardTitle>
               <CardDescription>Cloudflare hostname lists kept in line with PowerDNS A records.</CardDescription>
             </div>
-            <Button size="sm" disabled={accounts.length === 0} onClick={() => setListDialog({ open: true, list: null })}>
+            <Button size="sm" disabled={integrations.length === 0} onClick={() => setListDialog({ open: true, list: null })}>
               <Plus className="mr-2 h-4 w-4" />List
             </Button>
           </CardHeader>
           <CardContent>
             {lists.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                {accounts.length === 0 ? 'Add a WAF account first.' : 'No list synced yet.'}
+                {integrations.length === 0 ? 'Create a Cloudflare integration in the DNS replication tab first.' : 'No list synced yet.'}
               </p>
             ) : (
               <Table>
@@ -322,7 +263,7 @@ export function ListsTab() {
                       >
                         <TableCell className="font-medium">
                           {l.listName}
-                          <div className="text-xs font-normal text-muted-foreground">{accountName(l.wafAccountId)}</div>
+                          <div className="text-xs font-normal text-muted-foreground">{l.integrationName ?? '?'}</div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap">{ruleSummary(l)}</TableCell>
                         <TableCell>{l.mode === 'auto' ? 'Auto' : 'Simulation'}</TableCell>
@@ -369,7 +310,7 @@ export function ListsTab() {
             <CardHeader>
               <CardTitle className="text-base">{selected.listName}</CardTitle>
               <CardDescription>
-                {accountName(selected.wafAccountId)} &middot; PDNS connection: {selected.connectionName ?? 'missing'} &middot; max removals {selected.maxRemovals}, max change {selected.maxChangePct} %
+                {selected.integrationName ?? '?'} &middot; PDNS connection: {selected.connectionName ?? 'missing'} &middot; max removals {selected.maxRemovals}, max change {selected.maxChangePct} %
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -396,13 +337,8 @@ export function ListsTab() {
         )}
       </div>
 
-      <WafAccountDialog
-        open={accountDialog.open} account={accountDialog.account}
-        onClose={() => setAccountDialog({ open: false, account: null })}
-        onSaved={() => { setAccountDialog({ open: false, account: null }); load(); }}
-      />
       <ListSyncDialog
-        open={listDialog.open} list={listDialog.list} accounts={accounts} existing={lists}
+        open={listDialog.open} list={listDialog.list} integrations={integrations} existing={lists}
         onClose={() => setListDialog({ open: false, list: null })}
         onSaved={() => { setListDialog({ open: false, list: null }); load(); }}
       />

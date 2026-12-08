@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/authz';
 import { connectionExists, getConnectionById } from '@/lib/integrations/connections';
+import { getIntegration } from '@/lib/integrations/store';
 import { deleteListSync, getListSync, updateListSync } from '@/lib/cf-lists/store';
 import { validateRule } from '@/lib/cf-lists/membership';
 import { decideListSyncUpdate, sameRule, sanitizeRule } from '@/lib/cf-lists/input';
@@ -50,6 +51,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
     });
     return NextResponse.json(updated && {
       ...updated, connectionName: getConnectionById(updated.connectionId)?.name ?? null,
+      integrationName: getIntegration(updated.integrationId)?.name ?? null,
     });
   } catch (e) {
     return errorResponse(e);

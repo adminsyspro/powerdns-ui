@@ -35,7 +35,7 @@ export async function cfFetch<T>(url: string, init: { method?: string; body?: un
 }
 
 export interface CfListSummary { id: string; name: string; kind: string; numItems: number }
-export type ListSyncRow = import('@/lib/cf-lists/store').ListSync & { connectionName: string | null };
+export type ListSyncRow = import('@/lib/cf-lists/store').ListSync & { connectionName: string | null; integrationName: string | null };
 export type RunResultDto = {
   outcome: string;
   diff?: { toAdd: string[]; toRemove: string[] };

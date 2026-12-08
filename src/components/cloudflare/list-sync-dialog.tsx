@@ -12,24 +12,24 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useServerConnectionStore } from '@/stores';
 import { cfFetch, type CfListSummary, type ListSyncRow } from './cf-api';
-import type { WafAccount } from '@/lib/cf-lists/store';
+import type { IntegrationRow } from '@/lib/integrations/types';
 
 const splitIps = (s: string) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 
 export function ListSyncDialog({
-  open, list, accounts, existing, onClose, onSaved,
+  open, list, integrations, existing, onClose, onSaved,
 }: {
   open: boolean;
   /** null: create. */
   list: ListSyncRow | null;
-  accounts: WafAccount[];
+  integrations: IntegrationRow[];
   /** Existing syncs, to grey out Cloudflare lists that are already synced. */
   existing: ListSyncRow[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { connections, activeConnection } = useServerConnectionStore();
-  const [wafAccountId, setWafAccountId] = React.useState('');
+  const [integrationId, setIntegrationId] = React.useState('');
   const [listId, setListId] = React.useState('');
   const [cfLists, setCfLists] = React.useState<CfListSummary[]>([]);
   const [loadingLists, setLoadingLists] = React.useState(false);
@@ -41,6 +41,8 @@ export function ListSyncDialog({
   const [maxChangePct, setMaxChangePct] = React.useState('10');
   const [mode, setMode] = React.useState<'simulate' | 'auto'>('simulate');
   const [cronStopped, setCronStopped] = React.useState(false);
+  const [testResult, setTestResult] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const [testing, setTesting] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -50,8 +52,9 @@ export function ListSyncDialog({
     setCronStopped(false);
     setListId('');
     setCfLists([]);
+    setTestResult(null);
     if (list) {
-      setWafAccountId(list.wafAccountId);
+      setIntegrationId(list.integrationId);
       setConnectionId(list.connectionId);
       setIps(list.rule.ips.join(', '));
       setSubnet(list.rule.subnet ?? '');
@@ -60,8 +63,8 @@ export function ListSyncDialog({
       setMaxChangePct(String(list.maxChangePct));
       setMode(list.mode);
     } else {
-      setWafAccountId(accounts[0]?.id ?? '');
-      setConnectionId(activeConnection?.id ?? connections[0]?.id ?? '');
+      setIntegrationId(integrations[0]?.id ?? '');
+      setConnectionId(integrations[0]?.connectionId ?? activeConnection?.id ?? connections[0]?.id ?? '');
       setIps('');
       setSubnet('');
       setWwwApex(true);
@@ -74,20 +77,34 @@ export function ListSyncDialog({
 
   // Cloudflare lists of the chosen account (create only).
   React.useEffect(() => {
-    if (!open || list || !wafAccountId) return;
+    if (!open || list || !integrationId) return;
     let cancelled = false;
     setLoadingLists(true);
     setListId('');
-    cfFetch<CfListSummary[]>(`/api/cf-waf/accounts/${wafAccountId}/lists`).then((res) => {
+    setTestResult(null);
+    const integ = integrations.find((i) => i.id === integrationId);
+    if (integ?.connectionId) setConnectionId(integ.connectionId);
+    cfFetch<CfListSummary[]>(`/api/cf-waf/integrations/${integrationId}/lists`).then((res) => {
       if (cancelled) return;
       setLoadingLists(false);
       if (res.ok && res.data) { setCfLists(res.data); setError(null); }
       else { setCfLists([]); setError(res.error ?? 'Failed to load Cloudflare lists'); }
     });
     return () => { cancelled = true; };
-  }, [open, list, wafAccountId]);
+  }, [open, list, integrationId]);
 
-  const taken = new Set(existing.filter((s) => s.wafAccountId === wafAccountId).map((s) => s.listId));
+  const testAccess = async () => {
+    setTesting(true);
+    setTestResult(null);
+    const res = await cfFetch<{ ok: boolean; lists?: number; error?: string }>(
+      `/api/cf-waf/integrations/${integrationId}/test`, { method: 'POST' },
+    );
+    setTesting(false);
+    if (res.data?.ok) setTestResult({ ok: true, text: `Access OK (${res.data.lists ?? 0} lists visible)` });
+    else setTestResult({ ok: false, text: res.data?.error ?? res.error ?? 'Test failed' });
+  };
+
+  const taken = new Set(existing.map((s) => s.listId));
   const modeSwitchToAuto = !!list && list.mode !== 'auto' && mode === 'auto';
 
   const save = async () => {
@@ -105,14 +122,14 @@ export function ListSyncDialog({
         })
       : await cfFetch('/api/cf-waf/list-syncs', {
           method: 'POST',
-          body: { wafAccountId, connectionId, listId, rule, ...thresholds },
+          body: { integrationId, connectionId, listId, rule, ...thresholds },
         });
     setSaving(false);
     if (!res.ok) { setError(res.error); return; }
     onSaved();
   };
 
-  const valid = splitIps(ips).length > 0 && !!connectionId && (list || (!!wafAccountId && !!listId))
+  const valid = splitIps(ips).length > 0 && !!connectionId && (list || (!!integrationId && !!listId))
     && (!modeSwitchToAuto || cronStopped);
 
   return (
@@ -128,13 +145,24 @@ export function ListSyncDialog({
           {!list && (
             <>
               <div className="space-y-1.5">
-                <Label>WAF account</Label>
-                <Select value={wafAccountId} onValueChange={setWafAccountId}>
-                  <SelectTrigger><SelectValue placeholder="Select an account" /></SelectTrigger>
-                  <SelectContent>
-                    {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <Label>Cloudflare integration</Label>
+                <div className="flex items-center gap-2">
+                  <Select value={integrationId} onValueChange={setIntegrationId}>
+                    <SelectTrigger><SelectValue placeholder="Select an integration" /></SelectTrigger>
+                    <SelectContent>
+                      {integrations.map((i) => (
+                        <SelectItem key={i.id} value={i.id}>{i.name} ({i.config.accountId})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" variant="outline" size="sm" className="shrink-0"
+                    disabled={!integrationId || testing} onClick={testAccess}>
+                    {testing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Test lists access
+                  </Button>
+                </div>
+                {testResult && (
+                  <p className={`text-xs ${testResult.ok ? 'text-green-600' : 'text-destructive'}`}>{testResult.text}</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label>Cloudflare list</Label>

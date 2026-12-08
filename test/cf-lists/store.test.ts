@@ -4,35 +4,25 @@ import Database from 'better-sqlite3';
 async function main() {
   const s = await import('../../src/lib/cf-lists/store');
   const db = new Database(':memory:');
+  db.pragma('foreign_keys = OFF'); // as in the app; the integrations table is not created here
   s.initCfListsSchema(db);
   s.initCfListsSchema(db); // idempotent
 
   const rule = { ips: ['192.0.2.10'], subnet: '198.51.100.0/24', wwwApex: true };
 
-  // accounts
-  const acc = s.createWafAccount({ name: 'Acme', accountId: 'acct-test-1', token: 'tok-secret-xyz' }, db);
-  const listed = s.listWafAccounts(db)[0] as unknown as Record<string, unknown>;
-  assert.ok(!('token' in listed) && !('lists_token' in listed) && !('listsToken' in listed));
-  assert.strictEqual(s.getWafAccountToken(acc.id, db), 'tok-secret-xyz');
-  const raw = db.prepare('SELECT lists_token FROM cf_waf_accounts WHERE id=?').get(acc.id) as { lists_token: string };
-  assert.notStrictEqual(raw.lists_token, 'tok-secret-xyz');
-  assert.strictEqual(s.getWafAccountToken('nope', db), undefined);
-  db.prepare('UPDATE cf_waf_accounts SET lists_token=? WHERE id=?').run('AAAA'.repeat(20), acc.id);
-  assert.strictEqual(s.getWafAccountToken(acc.id, db), undefined, 'undecryptable -> undefined');
-  const upd = s.updateWafAccount(acc.id, { name: 'Acme2', token: 'tok-2' }, db)!;
-  assert.strictEqual(upd.name, 'Acme2');
-  assert.strictEqual(s.getWafAccountToken(acc.id, db), 'tok-2');
-  assert.strictEqual(s.updateWafAccount('nope', { name: 'x' }, db), undefined);
+  const integ = 'integration-1';
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => t.name);
+  assert.ok(!tables.includes('cf_waf_accounts'), 'no WAF accounts table');
 
   // list syncs
-  const ls = s.createListSync({ wafAccountId: acc.id, connectionId: 'conn-1', listId: 'list-1', listName: 'L1', rule }, db);
+  const ls = s.createListSync({ integrationId: integ, connectionId: 'conn-1', listId: 'list-1', listName: 'L1', rule }, db);
   assert.strictEqual(ls.mode, 'simulate');
   assert.strictEqual(ls.status, 'never');
   assert.strictEqual(ls.maxRemovals, 20);
   assert.strictEqual(ls.maxChangePct, 10);
   assert.deepStrictEqual(ls.rule, rule);
   assert.deepStrictEqual(s.getListSync(ls.id, db)!.rule, rule);
-  assert.throws(() => s.createListSync({ wafAccountId: acc.id, connectionId: 'c', listId: 'list-1', listName: 'dup', rule }, db));
+  assert.throws(() => s.createListSync({ integrationId: integ, connectionId: 'c', listId: 'list-1', listName: 'dup', rule }, db));
   const up = s.updateListSync(ls.id, { mode: 'auto', maxRemovals: 5, rule: { ips: [], wwwApex: false } }, db)!;
   assert.strictEqual(up.mode, 'auto');
   assert.strictEqual(up.maxRemovals, 5);
@@ -76,20 +66,31 @@ async function main() {
   assert.deepStrictEqual(s.lastAppliedRun(ls.id, db)!.backup, ['pre.example.com']);
 
   // deletion (explicit, FK pragma is off)
-  const ls2 = s.createListSync({ wafAccountId: acc.id, connectionId: 'c', listId: 'list-2', listName: 'L2', rule }, db);
+  const ls2 = s.createListSync({ integrationId: integ, connectionId: 'c', listId: 'list-2', listName: 'L2', rule }, db);
   s.insertRun({ ...base, listSyncId: ls2.id, outcome: 'failed', error: 'e' }, db);
   s.deleteListSync(ls2.id, db);
   assert.strictEqual(s.getListSync(ls2.id, db), undefined);
   assert.strictEqual(s.listRuns(ls2.id, 10, db).length, 0);
-  s.deleteWafAccount(acc.id, db);
-  assert.strictEqual(s.listWafAccounts(db).length, 0);
+
+  // one list id has a single writer, even across integrations
+  assert.throws(() => s.createListSync({ integrationId: 'integration-2', connectionId: 'c', listId: 'list-1', listName: 'dup', rule }, db));
+
+  // deleteListSyncsForIntegration removes only that integration's syncs and runs
+  const o1 = s.createListSync({ integrationId: 'integration-2', connectionId: 'c', listId: 'o1', listName: 'O1', rule }, db);
+  s.insertRun({ ...base, listSyncId: o1.id, outcome: 'failed', error: 'e' }, db);
+  s.deleteListSyncsForIntegration(integ, db);
+  assert.strictEqual(s.listListSyncs(db).length, 1);
+  assert.strictEqual(s.listListSyncs(db)[0].id, o1.id);
+  assert.strictEqual(s.listRuns(ls.id, 10, db).length, 0);
+  assert.strictEqual(s.listRuns(o1.id, 10, db).length, 1);
+  assert.strictEqual((db.prepare('SELECT COUNT(*) c FROM cf_list_runs').get() as { c: number }).c, 1);
+  s.deleteListSyncsForIntegration('integration-2', db);
   assert.strictEqual(s.listListSyncs(db).length, 0);
   assert.strictEqual((db.prepare('SELECT COUNT(*) c FROM cf_list_runs').get() as { c: number }).c, 0);
 
   // sibling isolation
-  const a = s.createWafAccount({ name: 'A', accountId: 'acct-a', token: 't' }, db);
-  const l1 = s.createListSync({ wafAccountId: a.id, connectionId: 'c', listId: 'x1', listName: 'X1', rule }, db);
-  const l2 = s.createListSync({ wafAccountId: a.id, connectionId: 'c', listId: 'x2', listName: 'X2', rule }, db);
+  const l1 = s.createListSync({ integrationId: integ, connectionId: 'c', listId: 'x1', listName: 'X1', rule }, db);
+  const l2 = s.createListSync({ integrationId: integ, connectionId: 'c', listId: 'x2', listName: 'X2', rule }, db);
   for (let i = 0; i < 3; i++) s.insertRun({ ...base, listSyncId: l2.id, outcome: 'noop' }, db);
   for (let i = 0; i < 205; i++) s.insertRun({ ...base, listSyncId: l1.id, outcome: 'noop' }, db);
   assert.strictEqual(s.listRuns(l2.id, 1000, db).length, 3, 'pruning leaves other list alone');

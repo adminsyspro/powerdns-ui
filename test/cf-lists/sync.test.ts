@@ -34,11 +34,14 @@ async function main() {
   /** Fresh DB, account, list, fake PDNS (mutable array) and fake Cloudflare (Map id -> hostname). */
   function setup(o: { initial: string[]; desired: string[]; mode?: 'simulate' | 'auto' }) {
     const db = new Database(':memory:');
+    db.pragma('foreign_keys = OFF'); // as in the app; the integrations table is not created here
     store.initCfListsSchema(db);
     db.exec(ACTIVITY_DDL);
-    const acc = store.createWafAccount({ name: 'Acme', accountId: ACCOUNT_ID, token: TOKEN }, db);
+    const integrationId = 'integration-1';
+    // Fake Cloudflare integration credentials, resolved through SyncDeps.
+    const creds = new Map<string, { token: string; accountId: string }>([[integrationId, { token: TOKEN, accountId: ACCOUNT_ID }]]);
     const list = store.createListSync(
-      { wafAccountId: acc.id, connectionId: 'conn-1', listId: LIST_ID, listName: 'Test list', rule: { ips: [IP], wwwApex: false } },
+      { integrationId, connectionId: 'conn-1', listId: LIST_ID, listName: 'Test list', rule: { ips: [IP], wwwApex: false } },
       db,
     );
     if (o.mode) store.updateListSync(list.id, { mode: o.mode }, db);
@@ -94,6 +97,7 @@ async function main() {
     let clock = 1_800_000_000;
     const deps = {
       db,
+      credentialsFor: (id: string) => creds.get(id),
       searchFor: (connectionId: string) => {
         assert.strictEqual(connectionId, 'conn-1');
         return searchAvailable ? searchFn : undefined;
@@ -108,7 +112,7 @@ async function main() {
       db.prepare("SELECT * FROM activity_log WHERE resource_type = 'cf_list' ORDER BY rowid").all() as Array<Record<string, unknown>>;
     const state = () => store.getListSync(list.id, db)!;
     return {
-      db, acc, id: list.id, deps, calls, writes, failures, pdns, setDesired, hostnames, runs, activity, state,
+      db, creds, integrationId, id: list.id, deps, calls, writes, failures, pdns, setDesired, hostnames, runs, activity, state,
       setSearchAvailable: (v: boolean) => { searchAvailable = v; },
     };
   }
@@ -346,21 +350,20 @@ async function main() {
     assert.strictEqual(t.state().status, 'error');
     assert.strictEqual(t.writes().length, 0);
   }
-  {
+  for (const broken of [
+    undefined,
+    { token: '', accountId: ACCOUNT_ID },
+    { token: TOKEN, accountId: '' },
+  ]) {
     const t = mk({ initial: names(5), desired: names(6), mode: 'auto' });
-    t.db.prepare('UPDATE cf_waf_accounts SET lists_token = ? WHERE id = ?').run('AAAA'.repeat(20), t.acc.id);
+    if (broken) t.creds.set(t.integrationId, broken); else t.creds.delete(t.integrationId);
     const r = await sync.runListSync(t.id, { trigger: 'cycle' }, t.deps);
     assert.strictEqual(r.outcome, 'invalid-source');
     assert.strictEqual(t.state().status, 'error');
-    assert.strictEqual(t.calls.length, 0, 'Cloudflare never called without a token');
-  }
-  {
-    const t = mk({ initial: names(5), desired: names(6), mode: 'auto' });
-    t.db.pragma('foreign_keys = OFF'); // orphaned list: the cascade would remove it
-    t.db.prepare('DELETE FROM cf_waf_accounts WHERE id = ?').run(t.acc.id);
-    const r = await sync.runListSync(t.id, { trigger: 'cycle' }, t.deps);
-    assert.strictEqual(r.outcome, 'invalid-source');
-    assert.strictEqual(t.calls.length, 0);
+    assert.strictEqual(t.calls.length, 0, 'Cloudflare never called without usable credentials');
+    assert.strictEqual(t.writes().length, 0);
+    assert.strictEqual(t.runs()[0].outcome, 'invalid-source');
+    assertNoToken(t);
   }
 
   // Cloudflare write failure -> failed, error, token scrubbed from the message.

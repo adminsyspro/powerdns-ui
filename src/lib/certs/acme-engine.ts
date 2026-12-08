@@ -353,7 +353,7 @@ export async function waitForPropagationAllModes(
     return;
   }
   if (account.propagationMode === 'resolver') {
-    // Comma-separated list supported (e.g. "10.10.10.251,10.10.10.252") for
+    // Comma-separated list supported (e.g. "192.0.2.53,192.0.2.54") for
     // redundancy; setServers() queries them with failover.
     const resolvers = (account.propagationResolver ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     if (resolvers.length === 0) {

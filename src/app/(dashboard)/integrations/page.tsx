@@ -19,6 +19,8 @@ import {
 } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ListsTab } from '@/components/cloudflare/lists-tab';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useServerConnectionStore } from '@/stores';
 import * as api from '@/lib/api';
@@ -673,10 +675,28 @@ export default function IntegrationsPage() {
   // Reset to page 1 when filter or search changes.
   React.useEffect(() => { setZonesPage(1); }, [categoryFilter, zoneSearch]);
 
+  // Active tab lives in ?tab= (read once on mount, written without navigation).
+  const [tab, setTab] = React.useState('replication');
+  React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'lists') setTab('lists');
+  }, []);
+  const changeTab = (value: string) => {
+    setTab(value);
+    const url = new URL(window.location.href);
+    if (value === 'replication') url.searchParams.delete('tab'); else url.searchParams.set('tab', value);
+    window.history.replaceState(window.history.state, '', url);
+  };
+
   return (
     <TooltipProvider delayDuration={300}>
     <div className="space-y-6">
       <PageTitle title="Cloudflare" />
+      <Tabs value={tab} onValueChange={changeTab}>
+      <TabsList>
+        <TabsTrigger value="replication">DNS replication</TabsTrigger>
+        <TabsTrigger value="lists">Lists</TabsTrigger>
+      </TabsList>
+      <TabsContent value="replication" className="space-y-6">
       <div className="flex items-start justify-end gap-4 flex-wrap">
         <Button onClick={openCreate}>
           <Plus className="mr-2 h-4 w-4" />New integration
@@ -1482,6 +1502,11 @@ export default function IntegrationsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </TabsContent>
+      <TabsContent value="lists">
+        <ListsTab />
+      </TabsContent>
+      </Tabs>
 
       <ConfirmDialog />
     </div>

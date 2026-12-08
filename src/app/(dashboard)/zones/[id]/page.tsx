@@ -109,7 +109,7 @@ function ZoneSwitcher({ currentZoneId, currentZoneReplicated }: { currentZoneId:
   const handleScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40) {
-      loadMore();
+      void loadMore();
     }
   }, [loadMore]);
 
@@ -122,7 +122,7 @@ function ZoneSwitcher({ currentZoneId, currentZoneReplicated }: { currentZoneId:
   React.useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    api.fetchReplicatedZoneNames().then((result) => {
+    void api.fetchReplicatedZoneNames().then((result) => {
       if (cancelled) return;
       const names = (result.data?.zones || []).map(zoneKey);
       setReplicatedZones(new Set(names));
@@ -297,7 +297,7 @@ export default function ZoneDetailPage() {
     setCerts(r.data.filter((c) => c.connectionId === activeConnection.id));
   }, [certsEnabled, activeConnection]);
 
-  React.useEffect(() => { loadCerts(); }, [loadCerts]);
+  React.useEffect(() => { void loadCerts(); }, [loadCerts]);
 
   // Light poll while any covered cert is still being issued (mirrors the certs page).
   React.useEffect(() => {
@@ -362,11 +362,11 @@ export default function ZoneDetailPage() {
       setCfProxy({ linked: false, byKey: {} });
     }
   }, [zoneId]);
-  React.useEffect(() => { loadCfProxy(); }, [loadCfProxy]);
+  React.useEffect(() => { void loadCfProxy(); }, [loadCfProxy]);
 
   React.useEffect(() => {
     let cancelled = false;
-    api.fetchReplicatedZoneNames().then((res) => {
+    void api.fetchReplicatedZoneNames().then((res) => {
       if (cancelled) return;
       const norm = (n: string) => n.toLowerCase().replace(/\.$/, '');
       const set = new Set((res.data?.zones ?? []).map(norm));
@@ -436,7 +436,7 @@ export default function ZoneDetailPage() {
 
   React.useEffect(() => {
     if (zone) {
-      fetchRecords();
+      void fetchRecords();
     }
   }, [fetchRecords, zone]);
 
@@ -445,7 +445,7 @@ export default function ZoneDetailPage() {
   // connection signal (`zone`, which refetches on a server switch) so counts
   // reload on zone/connection change — never on pagination/search/filter.
   React.useEffect(() => {
-    loadChangeCounts();
+    void loadChangeCounts();
   }, [loadChangeCounts, zone]);
 
   const handleRecordsPageChange = (page: number) => setRecordsPage(page);
@@ -510,7 +510,7 @@ export default function ZoneDetailPage() {
   React.useEffect(() => {
     if (!zoneId) return;
     const domain = zoneId.replace(/\.$/, '');
-    api.fetchDomainLookup(domain).then((res) => {
+    void api.fetchDomainLookup(domain).then((res) => {
       if (res.data) setLookup(res.data);
     });
   }, [zoneId]);
@@ -663,9 +663,9 @@ export default function ZoneDetailPage() {
   };
 
   const handleApplySuccess = () => {
-    refetch();
-    fetchRecords();
-    loadChangeCounts();
+    void refetch();
+    void fetchRecords();
+    void loadChangeCounts();
   };
 
   const zoneName = zone?.name || zoneId;
@@ -713,7 +713,7 @@ export default function ZoneDetailPage() {
     }
     // Refresh the SQLite cache (list / ZoneSwitcher / dashboard) AND the detail view.
     await sync();
-    refetch();
+    void refetch();
   };
 
   const handleDeleteZone = async () => {
@@ -744,7 +744,7 @@ export default function ZoneDetailPage() {
   // Record export handlers
   const handleCopyRecords = () => {
     if (!zone?.rrsets) return;
-    copyToClipboard(recordsToText(zone.rrsets, zone.name));
+    void copyToClipboard(recordsToText(zone.rrsets, zone.name));
   };
 
   const handleExportText = () => {
@@ -1072,7 +1072,7 @@ export default function ZoneDetailPage() {
             // Refresh the SQLite cache (list / ZoneSwitcher / dashboard dnssec
             // badge) AND the detail view, same as handleSaveSettings.
             await sync();
-            refetch();
+            void refetch();
           }}
         />
       )}
@@ -1088,7 +1088,7 @@ export default function ZoneDetailPage() {
           zoneName={stripDot(zone.name)}
           connectionId={activeConnection.id}
           onOpenChange={(o) => { if (!o) setIssueSeed(null); }}
-          onCreated={() => { setIssueSeed(null); loadCerts(); }}
+          onCreated={() => { setIssueSeed(null); void loadCerts(); }}
         />
       )}
 
@@ -1097,7 +1097,7 @@ export default function ZoneDetailPage() {
           cert={viewCert.cert}
           open={!!viewCert}
           onOpenChange={(o) => { if (!o) setViewCert(null); }}
-          onDeleted={() => { setViewCert(null); loadCerts(); }}
+          onDeleted={() => { setViewCert(null); void loadCerts(); }}
           extraAction={viewCert.missing?.length ? {
             label: `Generate ${viewCert.missing.join(' + ')}`,
             onClick: () => { const m = viewCert.missing!; setViewCert(null); setIssueSeed({ seedSans: m }); },

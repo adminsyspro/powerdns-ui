@@ -596,7 +596,7 @@ export function RecordsTable({ records, zoneName, isLoading, onEdit, onDelete, o
                             <Badge
                               variant="secondary"
                               className="cursor-pointer gap-1 font-mono"
-                              onClick={(e) => { e.stopPropagation(); handleOpenHistory(rrset); }}
+                              onClick={(e) => { e.stopPropagation(); void handleOpenHistory(rrset); }}
                             >
                               <History className="h-3 w-3" />{n}
                             </Badge>

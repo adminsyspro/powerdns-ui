@@ -52,7 +52,7 @@ export default function GroupsPage() {
     setIsLoading(false);
   };
 
-  React.useEffect(() => { fetchGroups(); }, []);
+  React.useEffect(() => { void fetchGroups(); }, []);
 
   const openCreate = () => {
     setEditingGroup(null);
@@ -110,7 +110,7 @@ export default function GroupsPage() {
 
     setDialogOpen(false);
     setEditingGroup(null);
-    fetchGroups();
+    void fetchGroups();
   };
 
   const handleDelete = async (group: GroupSummary) => {
@@ -127,7 +127,7 @@ export default function GroupsPage() {
       setDeleteNote(`${data.orphanedZoneCount} zone${data.orphanedZoneCount > 1 ? 's' : ''} kept their account and are now admin-only-visible.`);
     }
     setDeleteOpenSlug(null);
-    fetchGroups();
+    void fetchGroups();
   };
 
   if (isLoading) {
@@ -292,7 +292,7 @@ export default function GroupsPage() {
                             <AlertDialogCancel>Cancel</AlertDialogCancel>
                             <AlertDialogAction
                               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                              onClick={(e) => { e.preventDefault(); handleDelete(group); }}
+                              onClick={(e) => { e.preventDefault(); void handleDelete(group); }}
                             >
                               Delete
                             </AlertDialogAction>

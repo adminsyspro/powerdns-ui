@@ -47,7 +47,7 @@ function CopyButton({ text }: { text: string }) {
       size="icon"
       className="h-6 w-6 flex-shrink-0"
       onClick={() => {
-        copyToClipboard(text).then(() => {
+        void copyToClipboard(text).then(() => {
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         });
@@ -82,7 +82,7 @@ export function DnssecDialog({ open, onOpenChange, zone, canManage, onZoneChange
       setError(null);
       setConfirmDisable(false);
       setShowAddKey(false);
-      if (zone.dnssec) loadKeys();
+      if (zone.dnssec) void loadKeys();
       else setKeys([]);
     }
   }, [open, zone.dnssec, loadKeys]);

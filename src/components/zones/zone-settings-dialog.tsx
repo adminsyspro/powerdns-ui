@@ -116,7 +116,7 @@ export function ZoneSettingsDialog({
       setMetaState('loading');
       metaOriginalsRef.current = { axfr: [], notify: [] };
       const requestId = ++metaRequestRef.current;
-      Promise.all([
+      void Promise.all([
         api.fetchZoneMetadata(zone.id, 'ALLOW-AXFR-FROM'),
         api.fetchZoneMetadata(zone.id, 'ALSO-NOTIFY'),
       ]).then(([axfr, notify]) => {

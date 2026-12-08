@@ -47,7 +47,7 @@ export function CertDistributions({ certId, hasCert, onChanged }: Readonly<{ cer
     setLoading(false);
   }, [certId]);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   const selected = connections.find((c) => c.id === connId);
 

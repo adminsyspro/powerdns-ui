@@ -194,7 +194,7 @@ export default function IntegrationsPage() {
   // Groups available for the scope selector.
   const [allGroups, setAllGroups] = React.useState<{ slug: string; name: string }[]>([]);
   React.useEffect(() => {
-    api.fetchGroups().then((result) => {
+    void api.fetchGroups().then((result) => {
       if (result.data) setAllGroups(result.data.map((g) => ({ slug: g.slug, name: g.name })));
     });
   }, []);
@@ -251,7 +251,7 @@ export default function IntegrationsPage() {
   React.useEffect(() => {
     if (form.customNsMode === 'enable' && canLoadNsSets && !nsSetsRequestedRef.current) {
       nsSetsRequestedRef.current = true;
-      loadNsSets();
+      void loadNsSets();
     }
   }, [form.customNsMode, canLoadNsSets, loadNsSets]);
   React.useEffect(() => {
@@ -278,7 +278,7 @@ export default function IntegrationsPage() {
     setIsLoading(false);
   }, []);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   const loadDetail = React.useCallback(async (id: string) => {
     const [result, statsResult, previewResult] = await Promise.all([
@@ -309,7 +309,7 @@ export default function IntegrationsPage() {
   }, []);
 
   React.useEffect(() => {
-    if (selectedId) loadDetail(selectedId);
+    if (selectedId) void loadDetail(selectedId);
     else { setDetail(null); setPreview(null); setPreviewError(null); }
   }, [selectedId, loadDetail]);
 

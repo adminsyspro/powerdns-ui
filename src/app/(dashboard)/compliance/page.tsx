@@ -83,7 +83,7 @@ export default function CompliancePage() {
   }, []);
 
   React.useEffect(() => {
-    if (activeConnection) load();
+    if (activeConnection) void load();
   }, [activeConnection, load]);
 
   // Poll while a scan is running so progress and results refresh live.

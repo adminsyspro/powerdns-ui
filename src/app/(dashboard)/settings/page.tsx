@@ -104,10 +104,10 @@ export default function SettingsPage() {
   const [nameserverPoolsMessage, setNameserverPoolsMessage] = React.useState('');
 
   React.useEffect(() => {
-    fetch('/api/settings/ldap')
+    void fetch('/api/settings/ldap')
       .then((res) => res.ok ? res.json() : null)
       .then((data) => { if (data) setLdapConfig(data); });
-    fetch('/api/settings/oidc')
+    void fetch('/api/settings/oidc')
       .then((res) => res.ok ? res.json() : null)
       .then((data) => {
         if (data) {
@@ -124,7 +124,7 @@ export default function SettingsPage() {
           }));
         }
       });
-    api.fetchNameserverPools().then((result) => {
+    void api.fetchNameserverPools().then((result) => {
       if (!result.error) setNameserverPools(result.data?.pools || []);
     });
   }, []);

@@ -244,7 +244,7 @@ export function ServerStatsBlock({
   // Server info: live version + daemon type (fixes the stale "Version unknown").
   React.useEffect(() => {
     let cancelled = false;
-    api.fetchServerInfo(connectionId, serverId).then((res) => {
+    void api.fetchServerInfo(connectionId, serverId).then((res) => {
       if (!cancelled && res.data) setServerInfo(res.data);
     });
     return () => {
@@ -278,7 +278,7 @@ export function ServerStatsBlock({
       }
     };
 
-    poll();
+    void poll();
     return () => {
       cancelled = true;
       clearTimeout(timer);

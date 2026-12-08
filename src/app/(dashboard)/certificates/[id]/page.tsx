@@ -68,7 +68,7 @@ export default function CertificateDetailPage() {
     setLoading(false);
   }, [id]);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   // Light refresh (cert + events, no accounts) for live polling during issuance.
   const refresh = React.useCallback(async () => {
@@ -80,7 +80,7 @@ export default function CertificateDetailPage() {
   const inProgress = cert ? isCertInProgress(cert) : false;
   React.useEffect(() => {
     if (!inProgress) return;
-    const t = setInterval(() => { refresh(); }, 2000);
+    const t = setInterval(() => { void refresh(); }, 2000);
     return () => clearInterval(t);
   }, [inProgress, refresh]);
 
@@ -99,7 +99,7 @@ export default function CertificateDetailPage() {
   async function onIssue() {
     setError(''); setSuccess('');
     const res = await api.issueCertificateApi(id);
-    if (res.error) setError(res.error); else { setSuccess('Issuance queued.'); load(); }
+    if (res.error) setError(res.error); else { setSuccess('Issuance queued.'); void load(); }
   }
   async function onDownloadBundle() {
     setError('');
@@ -129,7 +129,7 @@ export default function CertificateDetailPage() {
     } else setSuccess(`Published to ${r.data.published} destination(s).`);
     setPublishing(false);
     setDistKey((k) => k + 1);
-    refresh();
+    void refresh();
   };
 
   if (loading) return <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>;
@@ -226,12 +226,12 @@ export default function CertificateDetailPage() {
                 <Input id="d-category" defaultValue={cert.category ?? ''} className="w-40"
                   disabled={cert.hasCert}
                   title={cert.hasCert ? 'Category cannot be changed after issuance' : undefined}
-                  onBlur={(e) => { const v = e.target.value.trim(); if (v !== (cert.category ?? '')) patch({ category: v || null }); }} />
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v !== (cert.category ?? '')) void patch({ category: v || null }); }} />
               </div>
               <div className="space-y-1 pt-2">
                 <Label htmlFor="d-comment">Comment</Label>
                 <Textarea id="d-comment" rows={2} defaultValue={cert.comment ?? ''}
-                  onBlur={(e) => { const v = e.target.value.trim(); if (v !== (cert.comment ?? '')) patch({ comment: v || null }); }} />
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v !== (cert.comment ?? '')) void patch({ comment: v || null }); }} />
               </div>
               <div className="flex items-center justify-between pt-2">
                 <Label htmlFor="d-auto">Automatic renewal</Label>
@@ -246,7 +246,7 @@ export default function CertificateDetailPage() {
                 <Input id="d-days" type="number" min={1} max={90} defaultValue={cert.renewBeforeDays} className="w-24"
                   onBlur={(e) => {
                     const n = Number(e.target.value);
-                    if (Number.isInteger(n) && n >= 1 && n <= 90 && n !== cert.renewBeforeDays) patch({ renewBeforeDays: n });
+                    if (Number.isInteger(n) && n >= 1 && n <= 90 && n !== cert.renewBeforeDays) void patch({ renewBeforeDays: n });
                   }} />
               </div>
             </CardContent>

@@ -45,7 +45,7 @@ export function CreateCertDialog({ accounts, onCreated, trigger, categories }: {
 
   React.useEffect(() => {
     if (!open) return;
-    api.fetchConnections().then((r) => {
+    void api.fetchConnections().then((r) => {
       if (r.error) { setError(r.error); return; }
       setConnections(r.data ?? []);
     });

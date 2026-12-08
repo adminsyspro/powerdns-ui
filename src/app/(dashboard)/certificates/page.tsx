@@ -82,7 +82,7 @@ export default function CertificatesPage() {
   }, []);
 
   React.useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   // While any cert is mid-issuance/renewal, refresh the list so its loader
@@ -90,7 +90,7 @@ export default function CertificatesPage() {
   const anyInProgress = certs.some(isCertInProgress);
   React.useEffect(() => {
     if (!anyInProgress) return;
-    const t = setInterval(() => { load(); }, 4000);
+    const t = setInterval(() => { void load(); }, 4000);
     return () => clearInterval(t);
   }, [anyInProgress, load]);
 
@@ -98,7 +98,7 @@ export default function CertificatesPage() {
 
   const [categoryNames, setCategoryNames] = React.useState<string[]>([]);
   const loadCategories = React.useCallback(() => {
-    api.fetchCertCategories().then((r) => {
+    void api.fetchCertCategories().then((r) => {
       if (r.data) setCategoryNames(r.data.map((c) => c.name).sort((a, b) => a.localeCompare(b)));
     });
   }, []);
@@ -109,7 +109,7 @@ export default function CertificatesPage() {
     setError(''); setSuccess('');
     const res = await api.issueCertificateApi(cert.id);
     if (res.error) setError(res.error);
-    else { setSuccess(`Issuance queued for "${cert.name}".`); load(); }
+    else { setSuccess(`Issuance queued for "${cert.name}".`); void load(); }
   }
 
   async function onToggleAutoRenew(cert: Certificate, next: boolean) {
@@ -144,7 +144,7 @@ export default function CertificatesPage() {
     if (res.error) setError(res.error);
     else {
       setSuccess(`"${cert.name}" deleted.`);
-      load();
+      void load();
     }
   }
 
@@ -349,7 +349,7 @@ export default function CertificatesPage() {
         )}
 
         <TabsContent value="organisation">
-          <CategoriesTab onChange={() => { load(); loadCategories(); }} />
+          <CategoriesTab onChange={() => { void load(); loadCategories(); }} />
         </TabsContent>
 
         <TabsContent value="distribution">

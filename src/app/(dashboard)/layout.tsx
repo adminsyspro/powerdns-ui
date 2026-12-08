@@ -45,7 +45,7 @@ export default function DashboardLayout({
 
   // Load server connections from SQLite on startup
   useEffect(() => {
-    useServerConnectionStore.getState().loadConnections();
+    void useServerConnectionStore.getState().loadConnections();
   }, []);
 
   // Initialize the API connection getter from the Zustand store

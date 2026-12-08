@@ -21,14 +21,14 @@ export function InternalCaTab({ onChange }: { onChange: () => void }) {
     setLoading(false);
   }, []);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   async function onSetup() {
     setError(''); setSuccess(''); setBusy(true);
     const r = await api.setupInternalCaApi();
     setBusy(false);
     if (r.error) setError(r.error);
-    else { setSuccess('Internal CA account is set up and registered.'); load(); onChange(); }
+    else { setSuccess('Internal CA account is set up and registered.'); void load(); onChange(); }
   }
 
   function onDownloadRoot() {

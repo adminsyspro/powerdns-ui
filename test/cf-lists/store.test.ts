@@ -1,5 +1,3 @@
-process.env.APP_SECRET = 'test-secret-0123456789';
-
 import assert from 'node:assert';
 import Database from 'better-sqlite3';
 
@@ -74,6 +72,30 @@ async function main() {
   assert.strictEqual(s.listWafAccounts(db).length, 0);
   assert.strictEqual(s.listListSyncs(db).length, 0);
   assert.strictEqual((db.prepare('SELECT COUNT(*) c FROM cf_list_runs').get() as { c: number }).c, 0);
+
+  // sibling isolation
+  const a = s.createWafAccount({ name: 'A', accountId: 'acct-a', token: 't' }, db);
+  const l1 = s.createListSync({ wafAccountId: a.id, connectionId: 'c', listId: 'x1', listName: 'X1', rule }, db);
+  const l2 = s.createListSync({ wafAccountId: a.id, connectionId: 'c', listId: 'x2', listName: 'X2', rule }, db);
+  for (let i = 0; i < 3; i++) s.insertRun({ ...base, listSyncId: l2.id, outcome: 'noop' }, db);
+  for (let i = 0; i < 205; i++) s.insertRun({ ...base, listSyncId: l1.id, outcome: 'noop' }, db);
+  assert.strictEqual(s.listRuns(l2.id, 1000, db).length, 3, 'pruning leaves other list alone');
+  s.deleteListSync(l1.id, db);
+  assert.strictEqual(s.listRuns(l2.id, 1000, db).length, 3, 'delete leaves sibling runs');
+  assert.ok(s.getListSync(l2.id, db));
+
+  // corrupt JSON columns must not break listings
+  db.prepare("UPDATE cf_list_syncs SET rule='{bad', pending_diff='{bad' WHERE id=?").run(l2.id);
+  const ar = s.insertRun({ ...base, listSyncId: l2.id, outcome: 'applied', backup: ['b.example.com'] }, db);
+  db.prepare("UPDATE cf_list_runs SET added='{bad', removed='nope', backup='[oops' WHERE id=?").run(ar.id);
+  const bad = s.listListSyncs(db).find((x) => x.id === l2.id)!;
+  assert.deepStrictEqual(bad.rule, { ips: [], wwwApex: true });
+  assert.strictEqual(bad.pendingDiff, null);
+  const badRun = s.listRuns(l2.id, 10, db).find((r) => r.id === ar.id)!;
+  assert.deepStrictEqual(badRun.added, []);
+  assert.deepStrictEqual(badRun.removed, []);
+  assert.strictEqual(badRun.backup, null);
+  assert.doesNotThrow(() => s.lastAppliedRun(l2.id, db));
 
   console.log('cf-lists store tests passed');
 }

@@ -25,6 +25,17 @@ export interface ListRun {
 
 type Db = Database.Database;
 
+/** JSON.parse that never throws: corrupt stored values fall back instead of breaking listings. */
+function safeParse<T>(value: string | null, fallback: T): T {
+  if (value === null) return fallback;
+  try {
+    const v = JSON.parse(value) as T;
+    return v === null || v === undefined ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
 const NOOP_RETENTION = 200;
 const DEFAULT_MAX_REMOVALS = 20;
 const DEFAULT_MAX_CHANGE_PCT = 10;
@@ -153,10 +164,10 @@ interface SyncRow {
 function toSync(r: SyncRow): ListSync {
   return {
     id: r.id, wafAccountId: r.waf_account_id, connectionId: r.connection_id, listId: r.list_id,
-    listName: r.list_name, rule: JSON.parse(r.rule) as ListRule, mode: r.mode as ListMode,
+    listName: r.list_name, rule: safeParse<ListRule>(r.rule, { ips: [], wwwApex: true }), mode: r.mode as ListMode,
     maxRemovals: r.max_removals, maxChangePct: r.max_change_pct, status: r.status as ListStatus,
     statusMessage: r.status_message, itemCount: r.item_count,
-    pendingDiff: r.pending_diff ? (JSON.parse(r.pending_diff) as PendingDiff) : null,
+    pendingDiff: safeParse<PendingDiff | null>(r.pending_diff, null),
     lastRunAt: r.last_run_at,
   };
 }
@@ -251,8 +262,8 @@ function toRun(r: RunRow): ListRun {
   return {
     id: r.id, listSyncId: r.list_sync_id, ts: r.ts, trigger: r.trigger as RunTrigger,
     actorName: r.actor_name, actorId: r.actor_id, outcome: r.outcome as RunOutcome,
-    added: JSON.parse(r.added) as string[], removed: JSON.parse(r.removed) as string[],
-    backup: r.backup ? (JSON.parse(r.backup) as string[]) : null, error: r.error,
+    added: safeParse<string[]>(r.added, []), removed: safeParse<string[]>(r.removed, []),
+    backup: safeParse<string[] | null>(r.backup, null), error: r.error,
   };
 }
 

@@ -144,8 +144,24 @@ async function main() {
   {
     const t = case2;
     const before = t.hostnames();
+    // Journal before write: when addItems runs, the run row and its backup are already stored.
+    const realAdd = t.deps.cf.addItems;
+    let journaled: ReturnType<typeof t.runs>[number] | undefined;
+    t.deps.cf.addItems = (async (...args: Parameters<typeof realAdd>) => {
+      journaled = t.runs()[0];
+      return realAdd(...args);
+    }) as typeof realAdd;
     const r = await sync.runListSync(t.id, { trigger: 'cycle' }, t.deps);
+    t.deps.cf.addItems = realAdd;
     assert.strictEqual(r.outcome, 'applied');
+    assert.ok(journaled, 'run row exists before the write');
+    assert.strictEqual(journaled!.outcome, 'failed');
+    assert.strictEqual(journaled!.error, 'interrupted (write in progress)');
+    assert.deepStrictEqual(journaled!.backup, before);
+    assert.deepStrictEqual(journaled!.added, ['new.example.org']);
+    assert.strictEqual(t.runs().length, 1, 'the journaled row is finalised, not duplicated');
+    assert.strictEqual(t.runs()[0].id, journaled!.id);
+    assert.strictEqual(t.runs()[0].error, null);
     assert.deepStrictEqual(t.writes().map((c) => c.op), ['delete', 'add'], 'delete before add');
     assert.deepStrictEqual(t.writes()[0].arg, ['item-0']);
     assert.deepStrictEqual(t.writes()[1].arg, ['new.example.org']);
@@ -206,6 +222,12 @@ async function main() {
     assert.strictEqual(p.diff!.toRemove.length, 25);
     assert.strictEqual(t.state().status, 'pending', 'preview leaves a non-never status alone');
     assert.strictEqual(t.writes().length, 0);
+    // An automatic trigger ignores a confirm token: thresholds still apply.
+    for (const trigger of ['cycle', 'pdns-write'] as const) {
+      const auto = await sync.runListSync(t.id, { trigger, confirmToken: p.token }, t.deps);
+      assert.strictEqual(auto.outcome, 'blocked');
+    }
+    assert.strictEqual(t.writes().length, 0);
     const a = await sync.runListSync(t.id, { trigger: 'manual', confirmToken: p.token, actor: { id: 'u1', name: 'alice' } }, t.deps);
     assert.strictEqual(a.outcome, 'applied');
     assert.deepStrictEqual(t.hostnames(), names(25));
@@ -220,6 +242,10 @@ async function main() {
     const t = mk({ initial: names(30), desired: names(29), mode: 'simulate' });
     const p = await sync.runListSync(t.id, { trigger: 'manual', preview: true }, t.deps);
     assert.strictEqual(p.outcome, 'simulated');
+    // An automatic trigger ignores a confirm token: simulate mode still applies.
+    const auto = await sync.runListSync(t.id, { trigger: 'cycle', confirmToken: p.token }, t.deps);
+    assert.strictEqual(auto.outcome, 'simulated');
+    assert.strictEqual(t.writes().length, 0);
     t.setDesired(names(28)); // PDNS changes between preview and confirmation
     const r = await sync.runListSync(t.id, { trigger: 'manual', confirmToken: p.token }, t.deps);
     assert.strictEqual(r.outcome, 'stale');
@@ -347,12 +373,45 @@ async function main() {
     assert.ok(!r.reason!.includes(TOKEN), 'token scrubbed from the returned reason');
     assert.strictEqual(t.state().status, 'error');
     assert.ok(!t.state().statusMessage!.includes(TOKEN));
+    assert.strictEqual(t.runs().length, 1);
     assert.strictEqual(t.runs()[0].outcome, 'failed');
+    assert.ok(t.runs()[0].error!.includes('bulk operation failed'));
+    assert.deepStrictEqual(t.runs()[0].backup, names(50));
     assert.strictEqual(t.activity().length, 1);
     // The lock is released after a failure.
     t.failures.add = undefined;
     const r2 = await sync.runListSync(t.id, { trigger: 'cycle' }, t.deps);
     assert.strictEqual(r2.outcome, 'applied');
+  }
+
+  // Lists in simulate mode raise no alert, even on error.
+  {
+    const t = mk({ initial: names(5), desired: names(6), mode: 'simulate' });
+    t.pdns.fail = 'PDNS down';
+    const r = await sync.runListSync(t.id, { trigger: 'cycle' }, t.deps);
+    assert.strictEqual(r.outcome, 'invalid-source');
+    assert.strictEqual(t.state().status, 'error');
+    assert.strictEqual(t.activity().length, 0);
+  }
+
+  // A mode or threshold change made while the run reads is honoured.
+  {
+    const t = mk({ initial: names(50), desired: names(51), mode: 'auto' });
+    const realGet = t.deps.cf.getItems;
+    t.deps.cf.getItems = (async (...args: Parameters<typeof realGet>) => {
+      store.updateListSync(t.id, { mode: 'simulate' }, t.db);
+      return realGet(...args);
+    }) as typeof realGet;
+    const r = await sync.runListSync(t.id, { trigger: 'cycle' }, t.deps);
+    assert.strictEqual(r.outcome, 'simulated');
+    assert.strictEqual(t.writes().length, 0);
+    t.deps.cf.getItems = (async (...args: Parameters<typeof realGet>) => {
+      store.updateListSync(t.id, { mode: 'auto', maxChangePct: 1 }, t.db);
+      return realGet(...args);
+    }) as typeof realGet;
+    const r2 = await sync.runListSync(t.id, { trigger: 'cycle' }, t.deps);
+    assert.strictEqual(r2.outcome, 'blocked');
+    assert.strictEqual(t.writes().length, 0);
   }
 
   // A manual run without a token never writes, even on an auto list under the thresholds.
@@ -403,6 +462,7 @@ async function main() {
     assert.strictEqual(a.outcome, 'applied');
     assert.deepStrictEqual(t.hostnames(), original);
     assert.strictEqual(t.state().mode, 'simulate');
+    assert.strictEqual(t.state().status, 'drift');
     const run = t.runs()[0];
     assert.strictEqual(run.trigger, 'rollback');
     assert.strictEqual(run.outcome, 'applied');

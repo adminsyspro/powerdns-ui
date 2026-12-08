@@ -54,13 +54,26 @@ async function main() {
   // runs
   const base = { listSyncId: ls.id, trigger: 'cycle' as const, actorName: 'system', actorId: null, added: [], removed: [], backup: null, error: null };
   for (let i = 0; i < 205; i++) s.insertRun({ ...base, outcome: 'noop' }, db);
+  for (let i = 0; i < 203; i++) s.insertRun({ ...base, outcome: 'simulated' }, db);
+  for (let i = 0; i < 202; i++) s.insertRun({ ...base, outcome: 'failed', error: 'e' }, db);
   const applied = s.insertRun({ ...base, outcome: 'applied', added: ['x.example.com'], backup: ['old.example.com'] }, db);
   const runs = s.listRuns(ls.id, 1000, db);
   assert.strictEqual(runs.filter((r) => r.outcome === 'noop').length, 200);
+  assert.strictEqual(runs.filter((r) => r.outcome === 'simulated').length, 200, 'simulated capped per outcome');
+  assert.strictEqual(runs.filter((r) => r.outcome === 'failed').length, 202, 'failed kept forever');
   assert.strictEqual(runs.filter((r) => r.outcome === 'applied').length, 1);
   assert.strictEqual(s.listRuns(ls.id, undefined, db).length, 50);
   assert.deepStrictEqual(s.lastAppliedRun(ls.id, db)!.backup, ['old.example.com']);
   assert.strictEqual(s.lastAppliedRun(ls.id, db)!.id, applied.id);
+  // updateRunOutcome: journal written before the write, finalised after.
+  const pre = s.insertRun({ ...base, outcome: 'failed', error: 'interrupted', backup: ['pre.example.com'] }, db);
+  assert.strictEqual(s.lastAppliedRun(ls.id, db)!.id, applied.id, 'an unfinished run is not a rollback target');
+  s.updateRunOutcome(pre.id, 'applied', null, db);
+  const fin = s.listRuns(ls.id, 1, db)[0];
+  assert.strictEqual(fin.id, pre.id);
+  assert.strictEqual(fin.outcome, 'applied');
+  assert.strictEqual(fin.error, null);
+  assert.deepStrictEqual(s.lastAppliedRun(ls.id, db)!.backup, ['pre.example.com']);
 
   // deletion (explicit, FK pragma is off)
   const ls2 = s.createListSync({ wafAccountId: acc.id, connectionId: 'c', listId: 'list-2', listName: 'L2', rule }, db);

@@ -8,6 +8,7 @@ import { validateRule } from './membership';
 import { fetchDesiredHostnames, pdnsSearchFn } from './pdns-source';
 import {
   getListSync, getWafAccount, getWafAccountToken, insertRun, lastAppliedRun, setListState, updateListSync,
+  updateRunOutcome,
   type ListStatus, type ListSync, type PendingDiff, type RunOutcome, type RunTrigger,
 } from './store';
 import type { SearchFn } from './types';
@@ -39,6 +40,7 @@ export interface RunOptions {
 const SYSTEM: Actor = { id: null, name: 'system' };
 const SAMPLE = 50;
 const emptyDiff = (): ListDiff => ({ toAdd: [], toRemove: [] });
+const INTERRUPTED = 'interrupted (write in progress)';
 
 export function defaultDeps(): SyncDeps {
   return {
@@ -57,10 +59,13 @@ const running = new Set<string>();
 
 const isAutoTrigger = (t: RunTrigger) => t === 'cycle' || t === 'pdns-write';
 
-/** Error text with the token scrubbed out, whatever produced it. */
+/** Text with every occurrence of the token replaced, whatever produced it. */
+function scrub(text: string, token?: string): string {
+  return token ? text.split(token).join('[redacted]') : text;
+}
+
 function errorText(e: unknown, token?: string): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  return token ? msg.split(token).join('[redacted]') : msg;
+  return scrub(e instanceof Error ? e.message : String(e), token);
 }
 
 function summary(d: ListDiff): string {
@@ -120,11 +125,12 @@ async function write(list: ListSync, cf: CfState, diff: ListDiff, deps: SyncDeps
 
 interface Ctx { list: ListSync; trigger: RunTrigger; actor: Actor; deps: SyncDeps; token?: string }
 
-function record(c: Ctx, outcome: RunOutcome, diff: ListDiff, extra: { backup?: string[]; error?: string } = {}): void {
-  insertRun({
+/** Inserts a run and returns its id. */
+function record(c: Ctx, outcome: RunOutcome, diff: ListDiff, extra: { backup?: string[]; error?: string } = {}): string {
+  return insertRun({
     listSyncId: c.list.id, trigger: c.trigger, actorName: c.actor.name, actorId: c.actor.id, outcome,
     added: diff.toAdd, removed: diff.toRemove, backup: extra.backup ?? null, error: extra.error ?? null,
-  }, c.deps.db);
+  }, c.deps.db).id;
 }
 
 function activity(c: Ctx, action: 'sync' | 'update', details: Record<string, unknown>): void {
@@ -134,40 +140,47 @@ function activity(c: Ctx, action: 'sync' | 'update', details: Record<string, unk
   }, c.deps.db);
 }
 
-/** Updates the list state; alerts once on a transition to pending or error. */
+/**
+ * Updates the list state; alerts once on a transition to pending or error.
+ * Lists in simulate mode raise no alert (spec §7 "Alertes").
+ */
 function setState(
   c: Ctx, outcome: RunOutcome,
   s: { status: ListStatus; statusMessage: string | null; itemCount?: number | null; pendingDiff?: PendingDiff | null },
 ): void {
   const prev = setListState(c.list.id, { ...s, lastRunAt: c.deps.now() }, c.deps.db);
-  if ((s.status === 'pending' || s.status === 'error') && prev !== s.status) {
+  if (c.list.mode === 'auto' && (s.status === 'pending' || s.status === 'error') && prev !== s.status) {
     activity(c, 'sync', { trigger: c.trigger, outcome, status: s.status, reason: s.statusMessage });
   }
 }
 
 function invalidSource(c: Ctx, reason: string, opts: { touchState: boolean }): RunResult {
-  const msg = c.token ? reason.split(c.token).join('[redacted]') : reason;
+  const msg = scrub(reason, c.token);
   record(c, 'invalid-source', emptyDiff(), { error: msg });
   if (opts.touchState) setState(c, 'invalid-source', { status: 'error', statusMessage: msg });
   // Empty token: nothing computed from an invalid source can be confirmed.
   return { outcome: 'invalid-source', diff: emptyDiff(), token: '', reason: msg };
 }
 
-/** Applies the diff, records the run and the activity. Never throws on a Cloudflare error. */
+/**
+ * Applies the diff, records the run and the activity. Never throws on a Cloudflare error.
+ * The run and its backup are journaled BEFORE the write (spec §7.4) as 'failed' / interrupted,
+ * so a process killed mid-write leaves a trace; the row is finalised afterwards.
+ */
 async function apply(
   c: Ctx, cf: CfState, diff: ListDiff, onSuccess: () => void,
 ): Promise<RunResult> {
-  const backup = cf.current;
   const token = diffToken(diff);
+  const runId = record(c, 'failed', diff, { backup: cf.current, error: INTERRUPTED });
   try {
     await write(c.list, cf, diff, c.deps);
   } catch (e) {
     const reason = `Cloudflare write failed: ${errorText(e, cf.token)}`;
-    record(c, 'failed', diff, { backup, error: reason });
+    updateRunOutcome(runId, 'failed', reason, c.deps.db);
     setState(c, 'failed', { status: 'error', statusMessage: reason });
     return { outcome: 'failed', diff, token, reason };
   }
-  record(c, 'applied', diff, { backup });
+  updateRunOutcome(runId, 'applied', null, c.deps.db);
   onSuccess();
   activity(c, 'sync', {
     trigger: c.trigger, added: diff.toAdd.length, removed: diff.toRemove.length,
@@ -207,37 +220,45 @@ export async function runListSync(id: string, opts: RunOptions, deps: SyncDeps =
     const diff = computeDiff(pdns.value.desired, cf.current);
     const token = diffToken(diff);
 
+    // Re-read the list: a mode or threshold change made during the reads is honoured.
+    const fresh = getListSync(id, deps.db);
+    if (!fresh) return { outcome: 'invalid-source', diff: emptyDiff(), token: '', reason: 'List sync was deleted during the run' };
+    c.list = fresh;
+
     if (isEmptyDiff(diff)) {
       record(c, 'noop', diff);
-      setState(c, 'noop', { status: 'in-sync', statusMessage: null, itemCount: cf.count, pendingDiff: null });
+      setState(c, 'noop', { status: 'in-sync', statusMessage: null, itemCount: pdns.value.desired.size, pendingDiff: null });
       return { outcome: 'noop', diff, token };
     }
 
+    // Automatic triggers never carry a human confirmation: mode and thresholds always apply.
+    const confirmToken = auto ? undefined : opts.confirmToken;
+
     // Manual runs never write without a confirmation token; preview never writes at all.
-    if (opts.preview || (!auto && opts.confirmToken === undefined)) {
+    if (opts.preview || (!auto && confirmToken === undefined)) {
       record(c, 'simulated', diff);
-      if (list.status === 'never') {
-        setState(c, 'simulated', { status: 'drift', statusMessage: summary(diff), itemCount: cf.count });
+      if (fresh.status === 'never') {
+        setState(c, 'simulated', { status: 'drift', statusMessage: summary(diff), itemCount: cf.current.length });
       }
       return { outcome: 'simulated', diff, token };
     }
 
-    if (opts.confirmToken !== undefined) {
-      if (opts.confirmToken !== token) {
+    if (confirmToken !== undefined) {
+      if (confirmToken !== token) {
         return { outcome: 'stale', diff, token, reason: 'The diff changed since it was previewed' };
       }
       // Human-confirmed: thresholds do not apply (checkSource already did).
     } else {
-      if (list.mode !== 'auto') {
+      if (fresh.mode !== 'auto') {
         record(c, 'simulated', diff);
-        setState(c, 'simulated', { status: 'drift', statusMessage: summary(diff), itemCount: cf.count });
+        setState(c, 'simulated', { status: 'drift', statusMessage: summary(diff), itemCount: cf.current.length });
         return { outcome: 'simulated', diff, token };
       }
-      const guard = checkThresholds(diff, cf.count, { maxRemovals: list.maxRemovals, maxChangePct: list.maxChangePct });
+      const guard = checkThresholds(diff, cf.count, { maxRemovals: fresh.maxRemovals, maxChangePct: fresh.maxChangePct });
       if (!guard.ok) {
         record(c, 'blocked', diff, { error: guard.reason });
         setState(c, 'blocked', {
-          status: 'pending', statusMessage: guard.reason, itemCount: cf.count,
+          status: 'pending', statusMessage: guard.reason, itemCount: cf.current.length,
           pendingDiff: { ...diff, reason: guard.reason, computedAt: deps.now() },
         });
         return { outcome: 'blocked', diff, token, reason: guard.reason };

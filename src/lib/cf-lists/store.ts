@@ -36,7 +36,9 @@ function safeParse<T>(value: string | null, fallback: T): T {
   }
 }
 
-const NOOP_RETENTION = 200;
+// Frequent outcomes are capped per list and per outcome; 'applied' and 'failed' are kept forever.
+const RUN_RETENTION = 200;
+const PRUNED_OUTCOMES: ReadonlySet<RunOutcome> = new Set<RunOutcome>(['noop', 'simulated', 'blocked', 'invalid-source']);
 const DEFAULT_MAX_REMOVALS = 20;
 const DEFAULT_MAX_CHANGE_PCT = 10;
 
@@ -267,7 +269,10 @@ function toRun(r: RunRow): ListRun {
   };
 }
 
-/** Inserts a run, then prunes 'noop' runs beyond the newest 200 for that list. */
+/**
+ * Inserts a run, then, for the frequent outcomes (noop, simulated, blocked, invalid-source),
+ * prunes runs of that outcome beyond the newest 200 for that list.
+ */
 export function insertRun(r: Omit<ListRun, 'id' | 'ts'>, db: Db = getDb()): ListRun {
   const id = randomUUID();
   db.transaction(() => {
@@ -277,14 +282,21 @@ export function insertRun(r: Omit<ListRun, 'id' | 'ts'>, db: Db = getDb()): List
     ).run(id, r.listSyncId, r.trigger, r.actorName, r.actorId, r.outcome,
       JSON.stringify(r.added), JSON.stringify(r.removed),
       r.backup === null ? null : JSON.stringify(r.backup), r.error);
-    // rowid breaks ts ties (many runs can share the same second).
-    db.prepare(
-      `DELETE FROM cf_list_runs WHERE list_sync_id = ? AND outcome = 'noop' AND rowid NOT IN (
-         SELECT rowid FROM cf_list_runs WHERE list_sync_id = ? AND outcome = 'noop'
-         ORDER BY ts DESC, rowid DESC LIMIT ?)`,
-    ).run(r.listSyncId, r.listSyncId, NOOP_RETENTION);
+    if (PRUNED_OUTCOMES.has(r.outcome)) {
+      // rowid breaks ts ties (many runs can share the same second).
+      db.prepare(
+        `DELETE FROM cf_list_runs WHERE list_sync_id = ? AND outcome = ? AND rowid NOT IN (
+           SELECT rowid FROM cf_list_runs WHERE list_sync_id = ? AND outcome = ?
+           ORDER BY ts DESC, rowid DESC LIMIT ?)`,
+      ).run(r.listSyncId, r.outcome, r.listSyncId, r.outcome, RUN_RETENTION);
+    }
   })();
   return toRun(db.prepare('SELECT * FROM cf_list_runs WHERE id = ?').get(id) as RunRow);
+}
+
+/** Sets the final outcome of a run recorded before its write (journal before write, spec §7.4). */
+export function updateRunOutcome(id: string, outcome: RunOutcome, error: string | null, db: Db = getDb()): void {
+  db.prepare('UPDATE cf_list_runs SET outcome = ?, error = ? WHERE id = ?').run(outcome, error, id);
 }
 
 export function listRuns(listSyncId: string, limit = 50, db: Db = getDb()): ListRun[] {

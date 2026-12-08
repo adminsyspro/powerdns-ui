@@ -1,5 +1,12 @@
 import type { ListRule, SearchRecord } from './types';
 
+/** `s` without its trailing `ch` characters (Python's rstrip for one character). */
+export function stripTrailing(s: string, ch: string): string {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === ch) end--;
+  return s.slice(0, end);
+}
+
 export function isIpv4(s: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
   return !!m && m.slice(1).every((o) => Number(o) <= 255);
@@ -57,7 +64,7 @@ export function hostnamesFor(records: SearchRecord[], rule: ListRule): Set<strin
   const out = new Set<string>();
   for (const rec of records) {
     if (!recordMatches(rec, rule)) continue;
-    const name = rec.name.replace(/\.+$/, '').toLowerCase();
+    const name = stripTrailing(rec.name, '.').toLowerCase();
     if (!name) continue;
     out.add(name);
     if (rule.wwwApex && !name.startsWith('www.') && name.split('.').length - 1 === 1) out.add(`www.${name}`);

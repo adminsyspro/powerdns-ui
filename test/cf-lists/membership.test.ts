@@ -42,3 +42,12 @@ assert.deepEqual([...got].sort(), ['a.exemple.fr', 'exemple.co.uk', 'exemple.fr'
 const sub = hostnamesFor([A('s.fr.', '198.51.100.5'), A('t.fr.', '198.51.100.20')], { ips: ['192.0.2.1'], subnet: '198.51.100.0/28', wwwApex: false });
 assert.deepEqual([...sub], ['s.fr'], 'subnet, and no www when wwwApex = false');
 console.log('cf-lists membership: ALL PASSED');
+
+// stripTrailing: rstrip for one character, no regex.
+import { stripTrailing } from '../../src/lib/cf-lists/membership';
+assert.equal(stripTrailing('exemple.fr.', '.'), 'exemple.fr');
+assert.equal(stripTrailing('exemple.fr...', '.'), 'exemple.fr');
+assert.equal(stripTrailing('exemple.fr', '.'), 'exemple.fr');
+assert.equal(stripTrailing('...', '.'), '');
+assert.equal(stripTrailing('', '.'), '');
+console.log('cf-lists stripTrailing: ALL PASSED');

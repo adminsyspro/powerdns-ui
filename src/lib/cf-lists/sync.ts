@@ -4,7 +4,7 @@ import { logActivity } from '@/lib/activity/log';
 import { getConnectionById } from '@/lib/integrations/connections';
 import { getIntegration, getIntegrationCredentials } from '@/lib/integrations/store';
 import { addListItems, deleteListItems, getListItems } from './cloudflare-lists';
-import { checkSource, checkThresholds, computeDiff, diffToken, isEmptyDiff, type ListDiff } from './diff';
+import { checkSource, checkThresholds, compareStrings, computeDiff, diffToken, isEmptyDiff, type ListDiff } from './diff';
 import { validateRule } from './membership';
 import { fetchDesiredHostnames, pdnsSearchFn } from './pdns-source';
 import {
@@ -106,7 +106,7 @@ async function readCloudflare(list: ListSync, deps: SyncDeps): Promise<Read<CfSt
   }
   return {
     ok: true,
-    value: { accountId, token, current: [...idsByHost.keys()].sort(), idsByHost, count: items.length },
+    value: { accountId, token, current: [...idsByHost.keys()].sort(compareStrings), idsByHost, count: items.length },
   };
 }
 

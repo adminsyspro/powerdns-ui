@@ -1,4 +1,5 @@
 import type { ListRule } from './types';
+import { compareStrings } from './diff';
 import type { ListSync, ListMode } from './store';
 
 /** Accepts an array of strings, or one string separated by spaces/commas/newlines. */
@@ -54,7 +55,7 @@ export function parseThresholds(body: { maxRemovals?: unknown; maxChangePct?: un
 
 /** Semantic rule equality: order of ips does not matter. */
 export function sameRule(a: ListRule, b: ListRule): boolean {
-  const ips = (r: ListRule) => [...r.ips].sort().join('\n');
+  const ips = (r: ListRule) => [...r.ips].sort(compareStrings).join('\n');
   return ips(a) === ips(b) && (a.subnet || '') === (b.subnet || '') && a.wwwApex === b.wwwApex;
 }
 

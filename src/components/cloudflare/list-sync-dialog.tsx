@@ -84,7 +84,7 @@ export function ListSyncDialog({
     setTestResult(null);
     const integ = integrations.find((i) => i.id === integrationId);
     if (integ?.connectionId) setConnectionId(integ.connectionId);
-    cfFetch<CfListSummary[]>(`/api/cf-waf/integrations/${integrationId}/lists`).then((res) => {
+    void cfFetch<CfListSummary[]>(`/api/cf-waf/integrations/${integrationId}/lists`).then((res) => {
       if (cancelled) return;
       setLoadingLists(false);
       if (res.ok && res.data) { setCfLists(res.data); setError(null); }

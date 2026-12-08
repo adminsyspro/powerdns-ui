@@ -87,7 +87,7 @@ export function ListsTab() {
     setLoading(false);
   }, []);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   const selected = lists.find((l) => l.id === selectedId) ?? null;
 
@@ -95,7 +95,7 @@ export function ListsTab() {
   React.useEffect(() => {
     if (!selectedId) { setRuns([]); return; }
     let cancelled = false;
-    cfFetch<ListRun[]>(`/api/cf-waf/list-syncs/${selectedId}/runs?limit=100`).then((res) => {
+    void cfFetch<ListRun[]>(`/api/cf-waf/list-syncs/${selectedId}/runs?limit=100`).then((res) => {
       if (!cancelled && res.ok && res.data) setRuns(res.data);
     });
     return () => { cancelled = true; };
@@ -112,15 +112,15 @@ export function ListsTab() {
     setBusyId(null);
     const r = res.data;
     if (!res.ok || !r) { fail(res.error ?? 'Simulation failed'); return; }
-    if (r.outcome === 'invalid-source' || r.outcome === 'failed') { fail(r.reason ?? r.error ?? 'Simulation failed'); load(); return; }
+    if (r.outcome === 'invalid-source' || r.outcome === 'failed') { fail(r.reason ?? r.error ?? 'Simulation failed'); void load(); return; }
     const diff = r.diff ?? { toAdd: [], toRemove: [] };
     if (diff.toAdd.length === 0 && diff.toRemove.length === 0) {
       setInfo(`${list.listName}: already in sync, nothing to change.`);
-      load();
+      void load();
       return;
     }
     setFlow({ kind: 'sync', list, diff, token: r.token ?? '', reason: r.reason });
-    load();
+    void load();
   };
 
   const startRollback = async (list: ListSyncRow) => {
@@ -167,12 +167,12 @@ export function ListsTab() {
     } else {
       fail(`${name}: ${r.outcome}${r.reason ? ` - ${r.reason}` : ''}`);
     }
-    load();
+    void load();
   };
 
   const viewDiff = (list: ListSyncRow) => {
     setSelectedId(list.id);
-    if (!list.pendingDiff) { startSync(list); return; }
+    if (!list.pendingDiff) { void startSync(list); return; }
     setFlow({ kind: 'view', list, diff: list.pendingDiff, token: '', reason: list.pendingDiff.reason });
   };
 
@@ -182,7 +182,7 @@ export function ListsTab() {
     setBusyId(null);
     if (!res.ok) fail(res.error);
     else { setError(null); setInfo(`${list.listName}: pending diff rejected.`); }
-    load();
+    void load();
   };
 
   const deleteList = async (list: ListSyncRow) => {
@@ -194,7 +194,7 @@ export function ListsTab() {
     if (!ok) return;
     const res = await cfFetch(`/api/cf-waf/list-syncs/${list.id}`, { method: 'DELETE' });
     if (!res.ok) fail(res.error); else { setError(null); if (selectedId === list.id) setSelectedId(null); }
-    load();
+    void load();
   };
 
   const dialogState: DiffDialogState | null = !flow ? null : flow.kind === 'view'
@@ -230,12 +230,19 @@ export function ListsTab() {
               <CardTitle className="text-base">Synced lists</CardTitle>
               <CardDescription>Cloudflare hostname lists kept in line with PowerDNS A records.</CardDescription>
             </div>
-            <Button size="sm" disabled={integrations.length === 0} onClick={() => setListDialog({ open: true, list: null })}>
-              <Plus className="mr-2 h-4 w-4" />List
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => void load()}>
+                <RefreshCw className="mr-2 h-4 w-4" />Refresh
+              </Button>
+              <Button size="sm" disabled={integrations.length === 0} onClick={() => setListDialog({ open: true, list: null })}>
+                <Plus className="mr-2 h-4 w-4" />List
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
-            {lists.length === 0 ? (
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : lists.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {integrations.length === 0 ? 'Create a Cloudflare integration in the DNS replication tab first.' : 'No list synced yet.'}
               </p>
@@ -340,7 +347,7 @@ export function ListsTab() {
       <ListSyncDialog
         open={listDialog.open} list={listDialog.list} integrations={integrations} existing={lists}
         onClose={() => setListDialog({ open: false, list: null })}
-        onSaved={() => { setListDialog({ open: false, list: null }); load(); }}
+        onSaved={() => { setListDialog({ open: false, list: null }); void load(); }}
       />
       <DiffDialog state={dialogState} busy={flowBusy} onConfirm={confirmFlow} onClose={() => setFlow(null)} />
       <ConfirmDialog />

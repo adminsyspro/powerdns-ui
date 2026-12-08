@@ -30,7 +30,7 @@ export function ListSyncSettingsCard() {
   };
 
   React.useEffect(() => {
-    cfFetch<ListSyncSettings>('/api/cf-waf/settings').then((res) => {
+    void cfFetch<ListSyncSettings>('/api/cf-waf/settings').then((res) => {
       if (res.ok && res.data) apply(res.data);
       else setError(res.error);
     });

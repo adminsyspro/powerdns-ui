@@ -6,12 +6,23 @@ export type GuardResult =
   | { ok: true }
   | { ok: false; kind: 'invalid-source' | 'blocked'; reason: string };
 
+/**
+ * Code-unit string order (what Array.prototype.sort does by default), spelled
+ * out so it never depends on the locale: hostnames are ASCII and the order
+ * feeds diffToken, which must be stable.
+ */
+export function compareStrings(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 /** Sorted, de-duplicated difference between the desired and the current hostname sets. */
 export function computeDiff(desired: Iterable<string>, current: Iterable<string>): ListDiff {
   const want = new Set(desired);
   const have = new Set(current);
-  const toAdd = [...want].filter((h) => !have.has(h)).sort();
-  const toRemove = [...have].filter((h) => !want.has(h)).sort();
+  const toAdd = [...want].filter((h) => !have.has(h)).sort(compareStrings);
+  const toRemove = [...have].filter((h) => !want.has(h)).sort(compareStrings);
   return { toAdd, toRemove };
 }
 

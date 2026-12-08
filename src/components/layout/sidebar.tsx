@@ -113,8 +113,8 @@ export function Sidebar() {
         // network error: keep the last value, show nothing new
       }
     };
-    poll();
-    const timer = setInterval(poll, 60_000);
+    void poll();
+    const timer = setInterval(() => void poll(), 60_000);
     return () => { cancelled = true; clearInterval(timer); };
   }, [isAdmin]);
 

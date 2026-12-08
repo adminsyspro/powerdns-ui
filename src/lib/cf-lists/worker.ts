@@ -1,6 +1,7 @@
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { listListSyncs, type ListSync } from './store';
 import { runListSync } from './sync';
+import { stripTrailing } from './membership';
 import { getConnectionById } from '@/lib/integrations/connections';
 import { acquireLease } from '@/lib/integrations/worker-lease';
 import { getListSyncSettings } from './settings';
@@ -31,7 +32,7 @@ const warn = (msg: string, e: unknown) =>
 
 /** Lowercase, no trailing slash(es). */
 export function normalizeServerUrl(u: string): string {
-  return u.trim().toLowerCase().replace(/\/+$/, '');
+  return stripTrailing(u.trim().toLowerCase(), '/');
 }
 
 /** Ids of the list syncs whose connection points at `serverUrl` (connections not found are ignored). */

@@ -22,3 +22,10 @@ assert.equal(checkThresholds({ toAdd: names(500), toRemove: [] }, 0, T).ok, true
 assert.equal(diffToken(d), diffToken(computeDiff(['c.fr', 'b.fr', 'a.fr'], ['z.fr', 'c.fr'])), 'jeton stable');
 assert.notEqual(diffToken(d), diffToken({ toAdd: ['a.fr'], toRemove: ['z.fr'] }));
 console.log('cf-lists diff: ALL PASSED');
+
+// compareStrings: code-unit order, identical to the default sort, locale-independent.
+import { compareStrings } from '../../src/lib/cf-lists/diff';
+const sample = ['b.fr', 'a.fr', 'Z.fr', 'a-b.fr', 'a.b.fr', '10.fr', '9.fr', 'é.fr', 'www.a.fr'];
+assert.deepEqual([...sample].sort(compareStrings), [...sample].sort());
+assert.deepEqual(computeDiff(['a.fr', 'a.fr', 'b.fr'], []).toAdd, ['a.fr', 'b.fr'], 'de-duplicated');
+console.log('cf-lists compareStrings: ALL PASSED');

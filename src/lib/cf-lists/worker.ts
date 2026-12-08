@@ -33,7 +33,11 @@ export function listSyncIdsForServer(
   return ids;
 }
 
-const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+// On globalThis: the worker (instrumentation bundle) and the API routes (rsc
+// bundle) load separate module instances; the timers must be shared.
+const pendingTimers: Map<string, ReturnType<typeof setTimeout>> = ((globalThis as {
+  __cfListPendingTimers?: Map<string, ReturnType<typeof setTimeout>>;
+}).__cfListPendingTimers ??= new Map());
 
 /**
  * Called after a successful PowerDNS write. Synchronous, never throws.

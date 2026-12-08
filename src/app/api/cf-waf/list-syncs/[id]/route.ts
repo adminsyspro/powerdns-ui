@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/auth/authz';
 import { connectionExists, getConnectionById } from '@/lib/integrations/connections';
 import { deleteListSync, getListSync, updateListSync } from '@/lib/cf-lists/store';
 import { validateRule } from '@/lib/cf-lists/membership';
-import { sanitizePositiveInt, sanitizeRule } from '@/lib/cf-lists/input';
+import { decideListSyncUpdate, sameRule, sanitizeRule } from '@/lib/cf-lists/input';
 import { errorResponse } from '@/lib/cf-lists/http';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
 
@@ -30,31 +30,12 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
       const ruleError = validateRule(rule);
       if (ruleError) return NextResponse.json({ error: ruleError }, { status: 400 });
     }
-    const ruleChanged = rule !== undefined && JSON.stringify(rule) !== JSON.stringify(existing.rule);
+    const { patch, error } = decideListSyncUpdate(existing, body, { connectionId, rule });
+    if (error) return NextResponse.json({ error }, { status: 400 });
+    const ruleChanged = patch.rule !== undefined && !sameRule(patch.rule, existing.rule);
+    const mode = patch.mode;
 
-    let mode: 'simulate' | 'auto' | undefined;
-    if (body.mode !== undefined) {
-      if (body.mode !== 'simulate' && body.mode !== 'auto') {
-        return NextResponse.json({ error: 'mode must be "simulate" or "auto"' }, { status: 400 });
-      }
-      mode = body.mode;
-    }
-    // Any rule change puts the list back in simulate, whatever mode was requested.
-    if (ruleChanged) mode = 'simulate';
-    if (mode === 'auto' && existing.mode !== 'auto' && body.cronStopped !== true) {
-      return NextResponse.json({
-        error: 'Switching to auto requires cronStopped: true. The legacy cron job that updates this list must be stopped first, '
-          + 'otherwise both writers would fight over the same list.',
-      }, { status: 400 });
-    }
-
-    const updated = updateListSync(id, {
-      connectionId,
-      rule,
-      mode,
-      maxRemovals: sanitizePositiveInt(body.maxRemovals),
-      maxChangePct: sanitizePositiveInt(body.maxChangePct, 100),
-    });
+    const updated = updateListSync(id, patch);
     const changes = [
       connectionId && connectionId !== existing.connectionId ? 'connection' : '',
       ruleChanged ? 'rule' : '',

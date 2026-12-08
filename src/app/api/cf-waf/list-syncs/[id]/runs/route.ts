@@ -13,7 +13,8 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     const { id } = await params;
     if (!getListSync(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const limit = sanitizePositiveInt(request.nextUrl.searchParams.get('limit'), 500) ?? 50;
-    return NextResponse.json(listRuns(id, limit));
+    // Applied runs carry full list snapshots (backup); the UI does not need them.
+    return NextResponse.json(listRuns(id, limit).map(({ backup: _backup, ...run }) => run));
   } catch (e) {
     return errorResponse(e);
   }

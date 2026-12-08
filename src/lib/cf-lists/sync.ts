@@ -55,7 +55,10 @@ export function defaultDeps(): SyncDeps {
 }
 
 // One run at a time per list, across sync and rollback (single process).
-const running = new Set<string>();
+// Kept on globalThis: Next.js loads the instrumentation (worker) bundle and the
+// app-route bundle as separate module instances, so a module-level Set would
+// not be shared between them.
+const running: Set<string> = ((globalThis as { __cfListSyncRunning?: Set<string> }).__cfListSyncRunning ??= new Set<string>());
 
 const isAutoTrigger = (t: RunTrigger) => t === 'cycle' || t === 'pdns-write';
 

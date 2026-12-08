@@ -40,7 +40,7 @@ function ruleSummary(l: ListSyncRow): string {
 
 function ago(ts: number | null): string {
   if (!ts) return 'never';
-  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  const s = Math.max(0, Math.round((Date.now() - ts * 1000) / 1000));
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
@@ -231,7 +231,9 @@ export function ListsTab() {
         }
       : {
           title: `Changes for ${flow.list.listName}`,
-          description: flow.list.mode === 'auto' ? undefined : 'Simulation: nothing is written unless you apply.',
+          description: flow.list.mode === 'auto'
+            ? undefined
+            : 'Simulation: nothing is written unless you apply. Make sure the cron script for this list is stopped, otherwise two writers will fight over the list.',
           diff: flow.diff, reason: flow.reason, notice: flow.notice, error: flow.error, canConfirm: true, confirmLabel: 'Apply',
         };
 
@@ -373,7 +375,7 @@ export function ListsTab() {
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="mr-auto">
                       <p className="text-sm font-medium">{selected.pendingDiff.reason}</p>
-                      <p className="text-xs text-muted-foreground">{new Date(selected.pendingDiff.computedAt).toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(selected.pendingDiff.computedAt * 1000).toLocaleString()}</p>
                     </div>
                     <Button size="sm" variant="outline" onClick={() => viewDiff(selected)}>View diff</Button>
                     <Button size="sm" disabled={busyId === selected.id} onClick={() => startSync(selected)}>Apply</Button>

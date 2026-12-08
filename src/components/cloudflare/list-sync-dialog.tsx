@@ -182,7 +182,7 @@ export function ListSyncDialog({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ls-max-pct">Max change (%)</Label>
-              <Input id="ls-max-pct" type="number" min={0} max={100} value={maxChangePct} onChange={(e) => setMaxChangePct(e.target.value)} />
+              <Input id="ls-max-pct" type="number" min={1} max={100} value={maxChangePct} onChange={(e) => setMaxChangePct(e.target.value)} />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">

@@ -5,13 +5,16 @@
 const MAX_RPS = Math.max(1, Number(process.env.CF_MAX_RPS) || 3);
 const MIN_INTERVAL_MS = 1000 / MAX_RPS;
 
-let nextSlotAt = 0;
+// On globalThis: separate bundle layers (instrumentation vs app routes) load
+// separate module instances but must share one limiter.
+const limiter: { nextSlotAt: number } = ((globalThis as { __cfRateLimiter?: { nextSlotAt: number } })
+  .__cfRateLimiter ??= { nextSlotAt: 0 });
 
 /** Resolves when the caller may issue its next Cloudflare request. */
 export function acquireCfSlot(): Promise<void> {
   const now = Date.now();
-  const slot = Math.max(now, nextSlotAt);
-  nextSlotAt = slot + MIN_INTERVAL_MS;
+  const slot = Math.max(now, limiter.nextSlotAt);
+  limiter.nextSlotAt = slot + MIN_INTERVAL_MS;
   const wait = slot - now;
   return wait <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, wait));
 }

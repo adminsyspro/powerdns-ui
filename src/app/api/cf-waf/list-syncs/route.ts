@@ -4,7 +4,7 @@ import { connectionExists, getConnectionById } from '@/lib/integrations/connecti
 import { createListSync, getWafAccount, getWafAccountToken, listListSyncs, type ListSync } from '@/lib/cf-lists/store';
 import { listHostnameLists } from '@/lib/cf-lists/cloudflare-lists';
 import { validateRule } from '@/lib/cf-lists/membership';
-import { sanitizePositiveInt, sanitizeRule } from '@/lib/cf-lists/input';
+import { parseThresholds, sanitizeRule } from '@/lib/cf-lists/input';
 import { errorResponse } from '@/lib/cf-lists/http';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
 
@@ -41,6 +41,9 @@ export async function POST(request: NextRequest) {
     const ruleError = validateRule(rule);
     if (ruleError) return NextResponse.json({ error: ruleError }, { status: 400 });
 
+    const thresholds = parseThresholds(body);
+    if (thresholds.error) return NextResponse.json({ error: thresholds.error }, { status: 400 });
+
     const token = getWafAccountToken(wafAccountId);
     if (!token) return NextResponse.json({ error: 'Stored token is unreadable — set it again' }, { status: 400 });
     const cfList = (await listHostnameLists(token, account.accountId)).find(l => l.id === listId);
@@ -52,8 +55,7 @@ export async function POST(request: NextRequest) {
     try {
       created = createListSync({
         wafAccountId, connectionId, listId, listName: cfList.name, rule,
-        maxRemovals: sanitizePositiveInt(body.maxRemovals),
-        maxChangePct: sanitizePositiveInt(body.maxChangePct, 100),
+        ...thresholds.value,
       });
     } catch (e) {
       if ((e as { code?: string }).code?.startsWith('SQLITE_CONSTRAINT')) {

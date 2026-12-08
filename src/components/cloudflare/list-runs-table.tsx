@@ -45,7 +45,7 @@ export function ListRunsTable({
         {runs.map((r) => (
           <React.Fragment key={r.id}>
             <TableRow className="cursor-pointer" onClick={() => setOpenId(openId === r.id ? null : r.id)}>
-              <TableCell className="whitespace-nowrap">{new Date(r.ts).toLocaleString()}</TableCell>
+              <TableCell className="whitespace-nowrap">{new Date(r.ts * 1000).toLocaleString()}</TableCell>
               <TableCell>{r.trigger}</TableCell>
               <TableCell>{r.actorName}</TableCell>
               <TableCell>

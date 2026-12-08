@@ -16,6 +16,7 @@ import { DiffDialog, ListDiffView, type DiffDialogState } from './list-diff-view
 import { ListRunsTable } from './list-runs-table';
 import { WafAccountDialog } from './waf-account-dialog';
 import { ListSyncDialog } from './list-sync-dialog';
+import { ListSyncSettingsCard } from './list-sync-settings-card';
 import type { ListRun, ListStatus, WafAccount } from '@/lib/cf-lists/store';
 import type { ListDiff } from '@/lib/cf-lists/diff';
 
@@ -242,6 +243,8 @@ export function ListsTab() {
       <div className="space-y-6">
         {error && <p className="text-sm text-destructive">{error}</p>}
         {info && <p className="text-sm text-green-700 dark:text-green-400">{info}</p>}
+
+        <ListSyncSettingsCard />
 
         {/* WAF accounts */}
         <Card>

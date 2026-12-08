@@ -3,12 +3,28 @@ import { listListSyncs, type ListSync } from './store';
 import { runListSync } from './sync';
 import { getConnectionById } from '@/lib/integrations/connections';
 import { acquireLease } from '@/lib/integrations/worker-lease';
+import { getListSyncSettings } from './settings';
 
-const INTERVAL_MS = Math.max(30_000, Number(process.env.CF_LIST_SYNC_INTERVAL_MS) || 300_000);
 const DEBOUNCE_MS = 10_000;
+// Delay before the first cycle after start, to let the server settle.
+const FIRST_TICK_MS = 60_000;
 const LEASE_ID = 'cf-list-sync';
 const OWNER = `${process.pid}-${randomUUID()}`;
-const LEASE_TTL_MS = INTERVAL_MS * 3;
+
+// Enabled flag and interval are edited in the Lists tab (app_settings) and
+// re-read on every tick / write, so changes apply without a restart.
+function readSettings() {
+  try {
+    return getListSyncSettings();
+  } catch (e) {
+    warn('cannot read list-sync settings, skipping', e);
+    return null;
+  }
+}
+
+function intervalMs(): number {
+  return (readSettings()?.intervalMinutes ?? 5) * 60_000;
+}
 
 const warn = (msg: string, e: unknown) =>
   console.warn(`[cf-lists] ${msg}: ${e instanceof Error ? e.message : e}`);
@@ -46,7 +62,7 @@ const pendingTimers: Map<string, ReturnType<typeof setTimeout>> = ((globalThis a
  */
 export function notifyPdnsWrite(serverUrl: string): void {
   try {
-    if (process.env.CF_LIST_SYNC_ENABLED === 'false') return;
+    if (!readSettings()?.enabled) return;
     const key = normalizeServerUrl(serverUrl);
     if (pendingTimers.has(key)) return;
     const timer = setTimeout(() => {
@@ -72,7 +88,10 @@ async function runForServer(key: string): Promise<void> {
 }
 
 export async function runListSyncCycle(): Promise<void> {
-  if (!acquireLease(OWNER, LEASE_TTL_MS, LEASE_ID)) return; // another process owns the loop
+  const settings = readSettings();
+  if (!settings?.enabled) return; // disabled from the Lists tab
+  const leaseTtlMs = settings.intervalMinutes * 60_000 * 3;
+  if (!acquireLease(OWNER, leaseTtlMs, LEASE_ID)) return; // another process owns the loop
   for (const s of listListSyncs()) {
     try {
       await runListSync(s.id, { trigger: 'cycle' });
@@ -90,7 +109,7 @@ export function startListSyncWorker(): void {
   started = true;
   g.__cfListSyncStarted = true;
 
-  console.log(`[cf-lists] background worker enabled — interval ${INTERVAL_MS}ms, owner ${OWNER}`);
+  console.log(`[cf-lists] background worker started (settings in the Cloudflare > Lists tab), owner ${OWNER}`);
 
   const tick = async () => {
     try {
@@ -98,8 +117,8 @@ export function startListSyncWorker(): void {
     } catch (e) {
       warn('cycle error', e);
     } finally {
-      setTimeout(tick, INTERVAL_MS);
+      setTimeout(tick, intervalMs());
     }
   };
-  setTimeout(tick, INTERVAL_MS);
+  setTimeout(tick, FIRST_TICK_MS);
 }

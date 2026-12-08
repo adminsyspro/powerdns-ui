@@ -9,10 +9,10 @@ export async function register() {
     startReconcileWorker();
   }
 
-  if (process.env.CF_LIST_SYNC_ENABLED !== 'false') {
-    const { startListSyncWorker } = await import('@/lib/cf-lists/worker');
-    startListSyncWorker();
-  }
+  // Always started: enabling/disabling and the interval are set in the
+  // Cloudflare > Lists tab and read by the worker on every tick.
+  const { startListSyncWorker } = await import('@/lib/cf-lists/worker');
+  startListSyncWorker();
 
   const { isCertsEnabled, isCertRenewalEnabled, certSecretsMisconfigured } = await import('@/lib/certs/config');
   if (isCertsEnabled()) {

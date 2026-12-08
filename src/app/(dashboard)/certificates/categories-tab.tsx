@@ -32,7 +32,7 @@ export function CategoriesTab({ onChange }: { onChange?: () => void }) {
     setLoading(false);
   }, []);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   function openCreate() {
     setEditing(null);
@@ -60,7 +60,7 @@ export function CategoriesTab({ onChange }: { onChange?: () => void }) {
     setSaving(false);
     if (r.error) { setDialogError(r.error); return; }
     setDialogOpen(false);
-    load();
+    void load();
     onChange?.();
   }
 
@@ -75,7 +75,7 @@ export function CategoriesTab({ onChange }: { onChange?: () => void }) {
     setError('');
     const r = await api.deleteCertCategory(cat.id);
     if (r.error) { setError(r.error); return; }
-    load();
+    void load();
     onChange?.();
   }
 

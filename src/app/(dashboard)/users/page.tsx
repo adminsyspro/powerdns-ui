@@ -96,7 +96,7 @@ export default function UsersPage() {
     setIsLoading(false);
   };
 
-  React.useEffect(() => { fetchUsersAndGroups(); }, []);
+  React.useEffect(() => { void fetchUsersAndGroups(); }, []);
 
   const fetchUserGroups = async (userId: string) => {
     setGroupsLoading(true);
@@ -145,7 +145,7 @@ export default function UsersPage() {
     setDialogOpen(false);
     setEditingUser(null);
     setFormData({ username: '', email: '', firstname: '', lastname: '', role: 'User', password: '' });
-    fetchUsersAndGroups();
+    void fetchUsersAndGroups();
   };
 
   const handleEdit = (user: UserData) => {
@@ -157,7 +157,7 @@ export default function UsersPage() {
     setGroupsSaveSuccess(false);
     setGroupsError('');
     setDialogOpen(true);
-    fetchUserGroups(user.id);
+    void fetchUserGroups(user.id);
   };
 
   const handleSaveGroups = async () => {
@@ -195,7 +195,7 @@ export default function UsersPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ active: true }),
     });
-    if (res.ok) fetchUsersAndGroups();
+    if (res.ok) void fetchUsersAndGroups();
   };
 
   const [deleteError, setDeleteError] = React.useState('');
@@ -210,7 +210,7 @@ export default function UsersPage() {
       return;
     }
     setDeleteOpenId(null);
-    fetchUsersAndGroups();
+    void fetchUsersAndGroups();
   };
 
   const [forceLogoutSuccess, setForceLogoutSuccess] = React.useState<string | null>(null);
@@ -485,7 +485,7 @@ export default function UsersPage() {
                         )}
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); handleDelete(user); }}>
+                          <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); void handleDelete(user); }}>
                             Delete
                           </AlertDialogAction>
                         </AlertDialogFooter>

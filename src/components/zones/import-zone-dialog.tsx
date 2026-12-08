@@ -95,7 +95,7 @@ export function ImportZoneDialog({
   React.useEffect(() => {
     if (!open || mode.type !== 'create') return;
 
-    api.fetchNameserverPools().then((result) => {
+    void api.fetchNameserverPools().then((result) => {
       if (!result.error) setNameserverPools(result.data?.pools || []);
     });
   }, [open, mode.type]);
@@ -307,7 +307,7 @@ export function ImportZoneDialog({
                 <Input
                   type="file"
                   accept=".zone,.txt,.db,.bind"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }}
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f); }}
                 />
                 {fileName && (
                   <p className="text-xs text-muted-foreground">

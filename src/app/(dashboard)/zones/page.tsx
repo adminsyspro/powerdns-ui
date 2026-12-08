@@ -62,7 +62,7 @@ export default function ZonesPage() {
   }, [activeConnection?.id]);
   React.useEffect(() => {
     if (!activeConnection) return;
-    loadReplicatedZones();
+    void loadReplicatedZones();
   }, [activeConnection, loadReplicatedZones]);
 
   // Global search state
@@ -156,7 +156,7 @@ export default function ZonesPage() {
     setAnalyticsByZone(undefined);
     if (replicatedAnalyticsNames.length === 0) { setAnalyticsByZone({}); return; }
     let cancelled = false;
-    api.fetchZonesAnalytics(replicatedAnalyticsNames).then((result) => {
+    void api.fetchZonesAnalytics(replicatedAnalyticsNames).then((result) => {
       if (cancelled) return;
       setAnalyticsByZone(result.data?.analytics ?? {});
     });
@@ -166,8 +166,8 @@ export default function ZonesPage() {
 
   const handleRefresh = async () => {
     await sync();
-    refetch();
-    loadReplicatedZones();
+    void refetch();
+    void loadReplicatedZones();
   };
 
   const handleDelete = async (zoneId: string) => {
@@ -183,7 +183,7 @@ export default function ZonesPage() {
       alert(`Error deleting zone: ${result.error}`);
     } else {
       await sync();
-      refetch();
+      void refetch();
     }
   };
 
@@ -204,7 +204,7 @@ export default function ZonesPage() {
     }
     if (errors > 0) alert(`${errors} zone(s) could not be deleted.`);
     await sync();
-    refetch();
+    void refetch();
   };
 
   const handleNotify = async (zoneId: string) => {
@@ -253,12 +253,12 @@ export default function ZonesPage() {
     }
     setCreateDialogOpen(false);
     await sync();
-    refetch();
+    void refetch();
   };
 
   const handleImportSuccess = async (newZoneId: string) => {
     await sync();
-    refetch();
+    void refetch();
     router.push(`/zones/${encodeURIComponent(newZoneId)}`);
   };
 

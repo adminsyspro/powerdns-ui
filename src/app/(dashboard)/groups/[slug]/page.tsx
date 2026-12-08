@@ -106,7 +106,7 @@ function MembersTab({ slug }: { slug: string }) {
     setIsLoading(false);
   }, [slug]);
 
-  React.useEffect(() => { fetchMembers(); }, [fetchMembers]);
+  React.useEffect(() => { void fetchMembers(); }, [fetchMembers]);
 
   const openAddDialog = async () => {
     setAddError('');
@@ -136,7 +136,7 @@ function MembersTab({ slug }: { slug: string }) {
       return;
     }
     setAddOpen(false);
-    fetchMembers();
+    void fetchMembers();
   };
 
   const handleRemove = async (member: GroupMember) => {
@@ -151,7 +151,7 @@ function MembersTab({ slug }: { slug: string }) {
       }
       return;
     }
-    fetchMembers();
+    void fetchMembers();
   };
 
   if (isLoading) {
@@ -287,7 +287,7 @@ function ZonesTab({ slug }: { slug: string }) {
       }
       setIsLoading(false);
     };
-    load();
+    void load();
   }, [slug]);
 
   if (isLoading) {
@@ -365,7 +365,7 @@ export default function GroupDetailPage() {
       }
       setIsLoading(false);
     };
-    load();
+    void load();
   }, [slug]);
 
   if (isLoading) {

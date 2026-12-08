@@ -23,11 +23,11 @@ function backoffMs(attempt: number, retryAfter: string | null): number {
   return Math.min(1000 * 2 ** attempt, 30_000) + Math.floor(Math.random() * 250);
 }
 
-interface CfEnvelope<T> {
+export interface CfEnvelope<T> {
   success: boolean;
   errors: Array<{ code: number; message: string }>;
   result: T;
-  result_info?: { page: number; total_pages: number };
+  result_info?: { page: number; total_pages: number; cursors?: { before?: string; after?: string } };
 }
 
 export class CloudflareError extends Error {
@@ -47,7 +47,7 @@ export class CloudflareError extends Error {
 // not processed) and 5xx/network only for idempotent methods — a POST that may
 // have succeeded remotely must not be replayed (would duplicate or 409); the
 // idempotent reconcile caller re-runs and rediscovers state instead.
-async function cfRequest<T>(
+export async function cfRequest<T>(
   token: string,
   path: string,
   options: { method?: string; body?: unknown } = {}

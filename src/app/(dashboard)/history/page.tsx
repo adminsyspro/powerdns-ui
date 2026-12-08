@@ -29,7 +29,7 @@ export default function HistoryPage() {
     setIsLoading(false);
   }, [activeConnection, page]);
 
-  React.useEffect(() => { fetchHistory(); }, [fetchHistory]);
+  React.useEffect(() => { void fetchHistory(); }, [fetchHistory]);
 
   const formatDate = (ts: number) => {
     return new Date(ts).toLocaleDateString('fr-FR', {

@@ -180,12 +180,12 @@ export function DistributionSettings() {
     else if (r.error) setMsg({ ok: false, text: r.error });
     setLoading(false);
   }, []);
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   const toggleEnabled = async (c: DistributionConnection, enabled: boolean) => {
     const r = await api.updateDistributionConnection(c.id, { enabled });
     if (r.error) setMsg({ ok: false, text: r.error });
-    load();
+    void load();
   };
 
   const test = async (c: DistributionConnection) => {
@@ -208,7 +208,7 @@ export function DistributionSettings() {
     const r = await api.deleteDistributionConnection(c.id);
     setBusy(null);
     if (r.error) setMsg({ ok: false, text: r.error });
-    load();
+    void load();
   };
 
   const publishAll = async (force: boolean) => {
@@ -236,7 +236,7 @@ export function DistributionSettings() {
         <CardContent className="space-y-4">
           {editing === 'new' && (
             <ConnectionForm initial={EMPTY} hasSecret={false}
-              onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />
+              onSaved={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
           )}
           {msg && (
             <div className={`flex items-center gap-2 text-sm ${msg.ok ? 'text-green-600' : 'text-destructive'}`}>
@@ -247,7 +247,7 @@ export function DistributionSettings() {
             <div key={c.id} className="rounded-md border p-3">
               {editing === c.id ? (
                 <ConnectionForm initial={fromConnection(c)} connectionId={c.id} hasSecret={c.hasSecret}
-                  onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} />
+                  onSaved={() => { setEditing(null); void load(); }} onCancel={() => setEditing(null)} />
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5">

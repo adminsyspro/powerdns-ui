@@ -33,7 +33,7 @@ export default function DashboardPage() {
 
   const [activity, setActivity] = React.useState<import('@/lib/activity/log').ActivityEntry[]>([]);
   React.useEffect(() => {
-    api.fetchActivity({ pageSize: 100 }).then((r) => { if (r.data) setActivity(r.data.items); });
+    void api.fetchActivity({ pageSize: 100 }).then((r) => { if (r.data) setActivity(r.data.items); });
   }, []);
   const activityChartLogs = React.useMemo(
     () => activity.map((e) => ({ action: e.action, timestamp: new Date(e.ts * 1000) })),

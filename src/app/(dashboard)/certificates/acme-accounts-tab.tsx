@@ -52,7 +52,7 @@ export function AcmeAccountsTab({ onChange }: { onChange: () => void }) {
     onChange();
   }, [onChange]);
 
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { void load(); }, [load]);
 
   function openCreate() { setEditing(null); setForm(EMPTY); setError(''); setDialogOpen(true); }
   function openEdit(a: AcmeAccount) {
@@ -89,7 +89,7 @@ export function AcmeAccountsTab({ onChange }: { onChange: () => void }) {
       : await api.createAcmeAccountApi({ ...common, caType: form.caType });
     setBusy(false);
     if (res.error) { setError(res.error); return; }
-    setDialogOpen(false); load();
+    setDialogOpen(false); void load();
   }
 
   async function onRegister(a: AcmeAccount) {
@@ -97,7 +97,7 @@ export function AcmeAccountsTab({ onChange }: { onChange: () => void }) {
     if (!a.tosAgreed) { setError(`Check the ToS agreement for "${a.name}" before registering.`); return; }
     const res = await api.registerAcmeAccountApi(a.id);
     if (res.error) setError(res.error);
-    load();
+    void load();
   }
 
   async function onDelete(a: AcmeAccount) {
@@ -110,7 +110,7 @@ export function AcmeAccountsTab({ onChange }: { onChange: () => void }) {
     if (!ok) return;
     const res = await api.deleteAcmeAccountApi(a.id);
     if (res.error) setError(res.error); // 409 in-use surfaces here
-    else load();
+    else void load();
   }
 
   if (loading) {

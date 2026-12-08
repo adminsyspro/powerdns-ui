@@ -97,6 +97,27 @@ export function Sidebar() {
   const { sidebarCollapsed, setSidebarCollapsed } = useUIPreferencesStore();
   const { user } = useAuthStore();
 
+  // Cloudflare list syncs needing attention (auto lists pending or in error); admins only, silent on errors.
+  const [cfAlerts, setCfAlerts] = React.useState(0);
+  const isAdmin = user?.role === 'Administrator';
+  React.useEffect(() => {
+    if (!isAdmin) { setCfAlerts(0); return; }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch('/api/cf-waf/alerts');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && typeof data.count === 'number') setCfAlerts(data.count);
+      } catch {
+        // network error: keep the last value, show nothing new
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), 60_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [isAdmin]);
+
   return (
     <TooltipProvider delayDuration={0}>
       <aside
@@ -139,6 +160,7 @@ export function Sidebar() {
                   {visibleItems.map((item) => {
                     const isActive = pathname === item.href || pathname?.startsWith(`${item.href}/`);
                     const Icon = item.icon;
+                    const badge = item.href === '/integrations' && cfAlerts > 0 ? String(cfAlerts) : item.badge;
 
                     if (sidebarCollapsed) {
                       return (
@@ -148,9 +170,10 @@ export function Sidebar() {
                               <Button
                                 variant={isActive ? 'secondary' : 'ghost'}
                                 size="icon"
-                                className={cn('w-full text-slate-300 hover:text-white hover:bg-slate-800 dark:text-inherit dark:hover:text-inherit dark:hover:bg-accent', isActive && 'bg-slate-800 text-white dark:bg-secondary dark:text-secondary-foreground')}
+                                className={cn('relative w-full text-slate-300 hover:text-white hover:bg-slate-800 dark:text-inherit dark:hover:text-inherit dark:hover:bg-accent', isActive && 'bg-slate-800 text-white dark:bg-secondary dark:text-secondary-foreground')}
                               >
                                 <Icon className="h-5 w-5" />
+                                {badge && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />}
                               </Button>
                             </Link>
                           </TooltipTrigger>
@@ -172,9 +195,9 @@ export function Sidebar() {
                         >
                           <Icon className="mr-3 h-5 w-5" />
                           {item.title}
-                          {item.badge && (
+                          {badge && (
                             <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-                              {item.badge}
+                              {badge}
                             </span>
                           )}
                         </Button>

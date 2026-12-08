@@ -13,6 +13,7 @@ import {
 } from '@/lib/integrations/store';
 import { getSyncState } from '@/lib/integrations/sync';
 import type { IntegrationConfig } from '@/lib/integrations/types';
+import { deleteListSyncsForIntegration } from '@/lib/cf-lists/store';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
 
 // Provider-side peer/TSIG objects only stay valid while the settings they
@@ -131,6 +132,8 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
     const ctx = requireAdmin(request);
     const { id } = await params;
     const existing = getIntegration(id);
+    // Cloudflare lists themselves are never touched; only the local sync config goes.
+    deleteListSyncsForIntegration(id);
     deleteIntegration(id);
     if (existing) {
       logActivity({

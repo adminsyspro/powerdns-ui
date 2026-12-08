@@ -48,12 +48,12 @@ export function IssueCertForHostDialog({
     setName(deriveCertName(singleHost ? seedSans[0] : zoneName));
     setChecked(new Set(preselected ?? seedSans));
     setCategory('');
-    api.fetchAcmeAccounts().then((r) => {
+    void api.fetchAcmeAccounts().then((r) => {
       if (r.error || !r.data) { setLoadFailed(true); setAccounts([]); return; }
       setLoadFailed(false);
       setAccounts(r.data);
     });
-    api.fetchCertCategories().then((r) => {
+    void api.fetchCertCategories().then((r) => {
       if (r.data) setCategories(r.data.map((c) => c.name).sort((a, b) => a.localeCompare(b)));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -64,7 +64,7 @@ function useFetch<T>(
 
   useEffect(() => {
     mountedRef.current = true;
-    refetch();
+    void refetch();
 
     let interval: ReturnType<typeof setInterval> | undefined;
     if (refreshInterval > 0 && enabled) {
@@ -199,7 +199,7 @@ export function useZoneSync() {
   }, [conn?.id, isSyncing]);
 
   // Fetch status on mount
-  useEffect(() => { fetchStatus(); }, [fetchStatus]);
+  useEffect(() => { void fetchStatus(); }, [fetchStatus]);
 
   return { sync, isSyncing, syncStatus, refreshStatus: fetchStatus };
 }
@@ -221,7 +221,7 @@ export function useSyncPoller(intervalMs = 300_000) {
       }
     };
 
-    check(); // sync on mount
+    void check(); // sync on mount
     const timer = setInterval(check, 60_000); // check every minute
     return () => clearInterval(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps

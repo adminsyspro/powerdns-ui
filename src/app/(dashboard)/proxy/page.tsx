@@ -118,7 +118,7 @@ export default function ProxyPage() {
   };
 
   React.useEffect(() => {
-    fetchEnvironments();
+    void fetchEnvironments();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -244,8 +244,8 @@ export default function ProxyPage() {
     setEnvDialogOpen(false);
     setEditingEnv(null);
     setEnvForm({ name: '', description: '', fullAccess: false, readOnly: false, zones: [] });
-    fetchEnvironments();
-    if (editedId) fetchEnvDetails(editedId);
+    void fetchEnvironments();
+    if (editedId) void fetchEnvDetails(editedId);
   };
 
   const handleEditEnv = async (env: ProxyEnvironment) => {
@@ -283,7 +283,7 @@ export default function ProxyPage() {
   const handleDeleteEnv = async (env: ProxyEnvironment) => {
     const res = await fetch(`/api/proxy/environments/${env.id}`, { method: 'DELETE' });
     if (res.ok) {
-      fetchEnvironments();
+      void fetchEnvironments();
       if (expandedEnvId === env.id) setExpandedEnvId(null);
     }
   };
@@ -294,7 +294,7 @@ export default function ProxyPage() {
       const data = await res.json();
       setDisplayedToken(data.token);
       setTokenDialogOpen(true);
-      fetchEnvironments();
+      void fetchEnvironments();
     }
   };
 
@@ -304,7 +304,7 @@ export default function ProxyPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ active: !env.active }),
     });
-    fetchEnvironments();
+    void fetchEnvironments();
   };
 
   // --- Token copy ---
@@ -340,7 +340,7 @@ export default function ProxyPage() {
     }
 
     setImportResult(data.summary);
-    fetchEnvironments();
+    void fetchEnvironments();
   };
 
   // --- Zone permissions ---
@@ -351,7 +351,7 @@ export default function ProxyPage() {
     } else {
       setExpandedEnvId(envId);
       if (!envDetails[envId]) {
-        fetchEnvDetails(envId);
+        void fetchEnvDetails(envId);
       }
     }
   };
@@ -407,15 +407,15 @@ export default function ProxyPage() {
     }
 
     setZoneDialogOpen(false);
-    fetchEnvDetails(zoneEnvId);
-    fetchEnvironments();
+    void fetchEnvDetails(zoneEnvId);
+    void fetchEnvironments();
   };
 
   const handleDeleteZone = async (envId: string, zonePermId: string) => {
     const res = await fetch(`/api/proxy/environments/${envId}/zones/${zonePermId}`, { method: 'DELETE' });
     if (res.ok) {
-      fetchEnvDetails(envId);
-      fetchEnvironments();
+      void fetchEnvDetails(envId);
+      void fetchEnvironments();
     }
   };
 
@@ -518,18 +518,18 @@ export default function ProxyPage() {
 
   const handleLogsPageChange = (pg: number) => {
     setLogsPage(pg);
-    fetchLogs(pg, logsPageSize);
+    void fetchLogs(pg, logsPageSize);
   };
 
   const handleLogsPageSizeChange = (ps: number) => {
     setLogsPageSize(ps);
     setLogsPage(1);
-    fetchLogs(1, ps);
+    void fetchLogs(1, ps);
   };
 
   // Initial load
   React.useEffect(() => {
-    fetchLogs(1, logsPageSize);
+    void fetchLogs(1, logsPageSize);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -540,7 +540,7 @@ export default function ProxyPage() {
         eventSourceRef.current.close();
         eventSourceRef.current = null;
         // Reload paginated logs when exiting live mode
-        fetchLogs(1, logsPageSize);
+        void fetchLogs(1, logsPageSize);
       }
       return;
     }

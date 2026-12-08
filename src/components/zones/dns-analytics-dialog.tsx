@@ -50,7 +50,7 @@ export function DnsAnalyticsDialog({
     if (!open || !zone) return;
     let cancelled = false;
     setLoading(true);
-    api.fetchZoneDnsAnalytics(zone, range).then((result) => {
+    void api.fetchZoneDnsAnalytics(zone, range).then((result) => {
       if (cancelled) return;
       setData(result.data ?? { linked: false });
       setLoading(false);

@@ -97,7 +97,7 @@ export function CreateZoneDialog({
       return;
     }
 
-    api.fetchNameserverPools().then((result) => {
+    void api.fetchNameserverPools().then((result) => {
       if (!result.error) setNameserverPools(result.data?.pools || []);
     });
   }, [open]);

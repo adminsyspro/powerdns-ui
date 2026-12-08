@@ -24,7 +24,7 @@ export function ZoneTrafficSparklines({ zoneName }: { zoneName: string }) {
   React.useEffect(() => {
     let cancelled = false;
     setLoaded(false);
-    api.fetchZoneTraffic(zoneName).then((result) => {
+    void api.fetchZoneTraffic(zoneName).then((result) => {
       if (cancelled) return;
       setState(result.data ?? { linked: false });
       setLoaded(true);

@@ -90,7 +90,7 @@ export default function ActivityPage() {
     setIsLoading(false);
   }, [page, actionFilter, resourceFilter, debouncedSearch]);
 
-  React.useEffect(() => { fetchEntries(); }, [fetchEntries]);
+  React.useEffect(() => { void fetchEntries(); }, [fetchEntries]);
 
   const items: ActivityEntry[] = data?.items ?? [];
 

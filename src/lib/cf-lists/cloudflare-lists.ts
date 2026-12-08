@@ -5,6 +5,8 @@ export interface CfListSummary { id: string; name: string; kind: string; numItem
 
 const BATCH_SIZE = 1000;
 const PER_PAGE = 500;
+const MAX_PAGES = 2000;
+type WaitOpts = { timeoutMs?: number; pollMs?: number };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const listsPath = (accountId: string) => `/accounts/${encodeURIComponent(accountId)}/rules/lists`;
@@ -23,7 +25,9 @@ export async function listHostnameLists(token: string, accountId: string): Promi
 export async function getListItems(token: string, accountId: string, listId: string): Promise<CfListItem[]> {
   const out: CfListItem[] = [];
   let cursor: string | undefined;
+  const seen = new Set<string>();
   do {
+    if (seen.size >= MAX_PAGES) throw new Error(`Cloudflare list pagination exceeded ${MAX_PAGES} pages`);
     const qs = `per_page=${PER_PAGE}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '');
     const env = await cfRequest<Array<{ id: string; hostname?: { url_hostname?: string } }>>(
       token,
@@ -34,7 +38,13 @@ export async function getListItems(token: string, accountId: string, listId: str
       const hostname = it.hostname?.url_hostname;
       if (hostname) out.push({ id: it.id, hostname });
     }
-    cursor = env.result_info?.cursors?.after || undefined;
+    const next = env.result_info?.cursors?.after || undefined;
+    if (next) {
+      // Never truncate silently: a partial list would yield a wrong diff.
+      if (seen.has(next)) throw new Error('Cloudflare list pagination did not advance');
+      seen.add(next);
+    }
+    cursor = next;
   } while (cursor);
   return out;
 }
@@ -43,7 +53,7 @@ export async function waitForBulkOperation(
   token: string,
   accountId: string,
   operationId: string,
-  opts: { timeoutMs?: number; pollMs?: number } = {}
+  opts: WaitOpts = {}
 ): Promise<void> {
   const timeoutMs = opts.timeoutMs ?? 120_000;
   const pollMs = opts.pollMs ?? 2_000;
@@ -61,25 +71,25 @@ export async function waitForBulkOperation(
   }
 }
 
-export async function deleteListItems(token: string, accountId: string, listId: string, ids: string[]): Promise<void> {
+export async function deleteListItems(token: string, accountId: string, listId: string, ids: string[], opts?: WaitOpts): Promise<void> {
   for (let i = 0; i < ids.length; i += BATCH_SIZE) {
     const batch = ids.slice(i, i + BATCH_SIZE);
     const env = await cfRequest<{ operation_id: string }>(token, itemsPath(accountId, listId), {
       method: 'DELETE',
       body: { items: batch.map((id) => ({ id })) },
     });
-    await waitForBulkOperation(token, accountId, env.result.operation_id);
+    await waitForBulkOperation(token, accountId, env.result.operation_id, opts);
   }
 }
 
-export async function addListItems(token: string, accountId: string, listId: string, hostnames: string[]): Promise<void> {
+export async function addListItems(token: string, accountId: string, listId: string, hostnames: string[], opts?: WaitOpts): Promise<void> {
   for (let i = 0; i < hostnames.length; i += BATCH_SIZE) {
     const batch = hostnames.slice(i, i + BATCH_SIZE);
     const env = await cfRequest<{ operation_id: string }>(token, itemsPath(accountId, listId), {
       method: 'POST',
       body: batch.map((h) => ({ hostname: { url_hostname: h } })),
     });
-    await waitForBulkOperation(token, accountId, env.result.operation_id);
+    await waitForBulkOperation(token, accountId, env.result.operation_id, opts);
   }
 }
 

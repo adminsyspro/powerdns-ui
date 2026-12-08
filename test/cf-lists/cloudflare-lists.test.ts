@@ -74,7 +74,7 @@ async function main() {
     return { result: { id: op, status: n === 1 ? 'pending' : 'completed' } };
   };
   const names = Array.from({ length: 2500 }, (_, i) => `h${i}.example.com`);
-  await m.addListItems('tok', ACC, LIST, names);
+  await m.addListItems('tok', ACC, LIST, names, { pollMs: 1 });
   const posts = calls.filter((c) => c.method === 'POST');
   assert.deepEqual(posts.map((p) => (p.body as unknown[]).length), [1000, 1000, 500]);
   assert.deepEqual((posts[0].body as unknown[])[0], { hostname: { url_hostname: 'h0.example.com' } });
@@ -83,10 +83,14 @@ async function main() {
   // each POST is followed by its polling before the next POST
   assert.deepEqual(calls.map((c) => c.method + ':' + c.path.split('/').pop()).slice(0, 3), ['POST:items', 'GET:op1', 'GET:op1']);
 
+  // pagination that never advances must throw, not hang or truncate.
+  handler = () => ({ result: [{ id: 'i1', hostname: { url_hostname: 'a.example.com' } }], result_info: { cursors: { after: 'same' } } });
+  await assert.rejects(() => m.getListItems('tok', ACC, LIST), /did not advance/);
+
   // deleteListItems: body { items: [{ id }] }; empty ids -> no call.
   calls.length = 0;
   handler = (c) => (c.method === 'DELETE' ? { result: { operation_id: 'opd' } } : { result: { id: 'opd', status: 'completed' } });
-  await m.deleteListItems('tok', ACC, LIST, ['i1', 'i2']);
+  await m.deleteListItems('tok', ACC, LIST, ['i1', 'i2'], { pollMs: 1 });
   assert.equal(calls[0].method, 'DELETE');
   assert.deepEqual(calls[0].body, { items: [{ id: 'i1' }, { id: 'i2' }] });
   assert.equal(calls[1].path, `${base}/bulk_operations/opd`);
@@ -96,7 +100,7 @@ async function main() {
 
   // failed operation rejects with the error message.
   handler = () => ({ result: { id: 'opx', status: 'failed', error: 'x' } });
-  await assert.rejects(() => m.waitForBulkOperation('tok', ACC, 'opx', { pollMs: 1 }), /x/);
+  await assert.rejects(() => m.waitForBulkOperation('tok', ACC, 'opx', { pollMs: 1 }), /failed.*: x$/);
 
   // timeout while still pending.
   handler = () => ({ result: { id: 'opy', status: 'running' } });
@@ -113,7 +117,7 @@ async function main() {
     }
     return { result: { id: 'opr', status: 'completed' } };
   };
-  await m.addListItems('tok', ACC, LIST, ['a.example.com']);
+  await m.addListItems('tok', ACC, LIST, ['a.example.com'], { pollMs: 1 });
   assert.equal(posted, 2);
 
   console.log('cloudflare-lists: ALL PASSED');

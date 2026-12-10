@@ -177,7 +177,7 @@ export function FlushTargetsSettings() {
         kind={dialog.kind}
         target={dialog.target}
         onClose={() => setDialog((d) => ({ ...d, open: false }))}
-        onSaved={() => { setDialog((d) => ({ ...d, open: false })); void load(); }}
+        onSaved={() => { setDialog((d) => ({ ...d, open: false })); setError(null); void load(); }}
       />
       <ConfirmDialog />
     </Card>

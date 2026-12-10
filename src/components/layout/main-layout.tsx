@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
+import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { useUIPreferencesStore } from '@/stores';
 
@@ -27,6 +28,7 @@ export function MainLayout({ children }: MainLayoutProps) {
           {children}
         </main>
       </div>
+      <Toaster />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateProxyRequest, isAuthError, logProxy } from '@/lib/proxy/auth';
 import { resolveZoneAccess, filterRRSets, validatePatchPayload, isReadOnly } from '@/lib/proxy/access-control';
-import { notifyPdnsWrite } from '@/lib/cf-lists/worker';
+import { afterZoneWrite } from '@/lib/zone-write-hooks';
 
 /** Ensure a DNS name ends with a dot (canonical/FQDN form required by PowerDNS) */
 function canonicalize(name: string): string {
@@ -122,7 +122,7 @@ export async function PATCH(
       }
     );
 
-    if (response.ok) try { notifyPdnsWrite(connection.url); } catch { /* never block the response */ }
+    if (response.ok) try { afterZoneWrite({ serverUrl: connection.url, zone: zone_id }); } catch { /* never block the response */ }
 
     const status = response.status;
     logProxy(request, status, { environment, zone: zone_id, startTime, requestBody: JSON.stringify(body) });
@@ -192,7 +192,7 @@ export async function PUT(
       }
     );
 
-    if (response.ok) try { notifyPdnsWrite(connection.url); } catch { /* never block the response */ }
+    if (response.ok) try { afterZoneWrite({ serverUrl: connection.url, zone: zone_id }); } catch { /* never block the response */ }
 
     const status = response.status;
     logProxy(request, status, { environment, zone: zone_id, startTime, requestBody: JSON.stringify(body) });
@@ -252,7 +252,7 @@ export async function DELETE(
       }
     );
 
-    if (response.ok) try { notifyPdnsWrite(connection.url); } catch { /* never block the response */ }
+    if (response.ok) try { afterZoneWrite({ serverUrl: connection.url, zone: zone_id }); } catch { /* never block the response */ }
 
     const status = response.status;
     logProxy(request, status, { environment, zone: zone_id, startTime });

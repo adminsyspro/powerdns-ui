@@ -8,6 +8,7 @@ import {
   Copy, FileText, FileSpreadsheet, ChevronsUpDown, Check, Search, CalendarClock, Globe2, History, Server, Upload, Settings, Send, BarChart3,
   ShieldCheck, ShieldAlert, ShieldX, Eraser,
 } from 'lucide-react';
+import { FlushZoneButton } from '@/components/resolver-flush/flush-zone-button';
 import { ImportZoneDialog } from '@/components/zones/import-zone-dialog';
 import { ZoneSettingsDialog } from '@/components/zones/zone-settings-dialog';
 import { DnssecDialog } from '@/components/zones/dnssec-dialog';
@@ -952,6 +953,7 @@ export default function ZoneDetailPage() {
                   <TooltipContent>{notifySent ? 'NOTIFY sent' : 'Send NOTIFY'}</TooltipContent>
                 </Tooltip>
               )}
+              <FlushZoneButton zone={zoneId} />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setImportDialogOpen(true)} aria-label="Import">

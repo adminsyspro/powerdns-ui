@@ -4,7 +4,7 @@ import { pdnsProxy, getConnectionFromRequest, forwardPdnsResponse } from '@/lib/
 import { getAuthContextFromHeaders, requireCreateInGroup, AuthzError, authzErrorResponse } from '@/lib/auth/authz';
 import { autoProvisionZone } from '@/lib/integrations/sync';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
-import { notifyPdnsWrite } from '@/lib/cf-lists/worker';
+import { afterZoneWrite } from '@/lib/zone-write-hooks';
 
 const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
         method: 'POST',
         body: JSON.stringify(pdnsBody),
       });
-      if (response.ok) try { notifyPdnsWrite(conn.url); } catch { /* never block the response */ }
+      if (response.ok) try { afterZoneWrite({ serverUrl: conn.url, zone: zoneName }); } catch { /* never block the response */ }
       if (response.ok) {
         // Best-effort: replicate the new zone to active integrations in scope.
         const canonical = zoneName.endsWith('.') ? zoneName : `${zoneName}.`;

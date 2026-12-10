@@ -131,6 +131,7 @@ recover via Settings → LDAP Authentication.
 | **NS Compliance Audit** | Scan the public delegation of every forward zone and flag anomalies against your nameserver pool (foreign, partial pool, extra NS) |
 | **Zone Transfer Permissions** | Per-zone AXFR rights: allowed transfer sources (`ALLOW-AXFR-FROM`) and extra servers to notify (`ALSO-NOTIFY`) |
 | **Cloudflare Integration** | Replicate Master zones to Cloudflare secondary DNS (Enterprise AXFR): auto-provision zones, force transfers, and toggle the orange-cloud proxy per record from the records table |
+| **Resolver Cache Flush** | Flush a zone from internal resolver caches (Unbound remote control over TLS, or an HTTP endpoint) after every change, plus a manual button on the zone page |
 | **Real-Time Sync** | Background sync with local SQLite cache for fast pagination |
 | **Dark Mode** | Full dark/light theme support |
 | **Responsive** | Works on desktop, tablet, and mobile |

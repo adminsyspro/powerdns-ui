@@ -4,6 +4,7 @@ import fs from 'fs';
 import { seedDefaultAdmin } from '@/lib/auth/seed';
 import { cryptoSanityCheck } from '@/lib/crypto';
 import { initCfListsSchema } from '@/lib/cf-lists/store';
+import { initResolverFlushSchema } from '@/lib/resolver-flush/store';
 import { migrateDistribution } from '@/lib/certs/distribution/schema';
 
 let db: Database.Database | null = null;
@@ -532,4 +533,5 @@ function initSchema(db: Database.Database) {
   }
 
   initCfListsSchema(db);
+  initResolverFlushSchema(db);
 }

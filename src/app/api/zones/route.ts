@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContextFromHeaders, requireAuth, requireCreateInGroup, canSeeAllZones, AuthzError, authzErrorResponse } from '@/lib/auth/authz';
-import { notifyPdnsWrite } from '@/lib/cf-lists/worker';
+import { afterZoneWrite } from '@/lib/zone-write-hooks';
 
 const PDNS_API_URL = process.env.PDNS_API_URL || 'http://localhost:8081';
 const PDNS_API_KEY = process.env.PDNS_API_KEY || '';
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(data, { status: response.status });
     }
 
-    try { notifyPdnsWrite(PDNS_API_URL); } catch { /* never block the response */ }
+    try { afterZoneWrite({ serverUrl: PDNS_API_URL, zone: typeof body?.name === 'string' ? body.name : (typeof data?.name === 'string' ? data.name : null) }); } catch { /* never block the response */ }
     return NextResponse.json(data, { status: 201 });
   } catch (e) {
     if (e instanceof AuthzError) return authzErrorResponse(e);

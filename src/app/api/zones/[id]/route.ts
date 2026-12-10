@@ -4,7 +4,7 @@ import {
   isZoneLevelPatch, canSeeAllZones, AuthzError, authzErrorResponse,
 } from '@/lib/auth/authz';
 import { getZoneAccountByIdAndServer, setZoneAccountInCache } from '@/lib/cache/zones';
-import { notifyPdnsWrite } from '@/lib/cf-lists/worker';
+import { afterZoneWrite } from '@/lib/zone-write-hooks';
 
 const PDNS_API_URL = process.env.PDNS_API_URL || 'http://localhost:8081';
 const PDNS_API_KEY = process.env.PDNS_API_KEY || '';
@@ -89,7 +89,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       method: 'PATCH',
       body: JSON.stringify(body),
     });
-    if (response.ok) try { notifyPdnsWrite(PDNS_API_URL); } catch { /* never block the response */ }
+    if (response.ok) try { afterZoneWrite({ serverUrl: PDNS_API_URL, zone: zoneId }); } catch { /* never block the response */ }
 
     if (response.status === 204) {
       return new NextResponse(null, { status: 204 });
@@ -132,7 +132,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       method: 'PUT',
       body: JSON.stringify(body),
     });
-    if (response.ok) try { notifyPdnsWrite(PDNS_API_URL); } catch { /* never block the response */ }
+    if (response.ok) try { afterZoneWrite({ serverUrl: PDNS_API_URL, zone: zoneId }); } catch { /* never block the response */ }
 
     if (response.ok && body.account !== undefined && String(body.account) !== (account ?? '')) {
       setZoneAccountInCache(PDNS_API_URL, zoneId, String(body.account));
@@ -159,7 +159,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const response = await pdnsRequest(`/servers/localhost/zones/${zoneId}`, {
       method: 'DELETE',
     });
-    if (response.ok) try { notifyPdnsWrite(PDNS_API_URL); } catch { /* never block the response */ }
+    if (response.ok) try { afterZoneWrite({ serverUrl: PDNS_API_URL, zone: zoneId }); } catch { /* never block the response */ }
 
     if (response.status === 204) {
       return new NextResponse(null, { status: 204 });

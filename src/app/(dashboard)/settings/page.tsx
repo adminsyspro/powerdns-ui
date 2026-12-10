@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { useUIPreferencesStore } from '@/stores';
 import * as api from '@/lib/api';
+import { FlushTargetsSettings } from '@/components/resolver-flush/flush-targets-settings';
 import { PageTitle } from '@/components/layout/page-title';
 import { normalizeNameserverPools } from '@/lib/ns-pools';
 import type { NameserverPool } from '@/lib/ns-pools';
@@ -299,6 +300,7 @@ export default function SettingsPage() {
           <TabsTrigger value="nameservers">Nameservers</TabsTrigger>
           <TabsTrigger value="ldap">LDAP Authentication</TabsTrigger>
           <TabsTrigger value="oidc">SSO / OIDC</TabsTrigger>
+          <TabsTrigger value="resolver-cache">Resolver cache</TabsTrigger>
         </TabsList>
 
         <TabsContent value="appearance" className="space-y-4">
@@ -714,6 +716,9 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="resolver-cache" className="space-y-4">
+          <FlushTargetsSettings />
         </TabsContent>
       </Tabs>
     </div>

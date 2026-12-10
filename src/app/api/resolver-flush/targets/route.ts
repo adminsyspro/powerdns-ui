@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth/authz';
 import { errorResponse } from '@/lib/cf-lists/http';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
 import { listFlushTargets, createFlushTarget, sanitizeTargetInput } from '@/lib/resolver-flush/store';
+import type { UnboundSecrets, HttpSecrets } from '@/lib/resolver-flush/types';
 import { parseTargetBody } from '@/lib/resolver-flush/route-input';
 
 // GET /api/resolver-flush/targets — targets without secrets
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest) {
     if (clean.error) return NextResponse.json({ error: clean.error }, { status: 400 });
     const created = createFlushTarget({
       name: parsed.name, kind: parsed.kind, enabled: parsed.enabled, autoFlush: parsed.autoFlush,
-      config: clean.config, secrets: clean.secrets as never,
+      config: clean.config, secrets: clean.secrets as UnboundSecrets | HttpSecrets,
     });
     logActivity({
       ...actorFromRequest(request, ctx), action: 'create', resourceType: 'resolver_flush_target',

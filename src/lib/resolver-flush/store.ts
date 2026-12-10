@@ -108,6 +108,11 @@ export function listActiveFlushTargetsWithSecrets(opts: { autoOnly: boolean }, d
   return (db.prepare(`SELECT * FROM resolver_flush_targets WHERE ${where} ORDER BY name, created_at`).all() as Row[]).map(rowToFull);
 }
 
+/** Counts enabled targets without decrypting any secret. */
+export function countActiveFlushTargets(db: Db = getDb()): number {
+  return (db.prepare('SELECT COUNT(*) AS n FROM resolver_flush_targets WHERE enabled = 1').get() as { n: number }).n;
+}
+
 export function createFlushTarget(input: {
   name: string; kind: FlushTargetKind; enabled?: boolean; autoFlush?: boolean;
   config: UnboundConfig | HttpConfig; secrets: UnboundSecrets | HttpSecrets;

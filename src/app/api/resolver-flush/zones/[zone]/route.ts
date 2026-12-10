@@ -1,32 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { authzErrorResponse, getAuthContextFromHeaders, requireAuth } from '@/lib/auth/authz';
-import { authorizeZone, canonZone } from '@/lib/integrations/zone-auth';
+import { authzErrorResponse } from '@/lib/auth/authz';
+import { authorizeZone } from '@/lib/integrations/zone-auth';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
-import { listActiveFlushTargetsWithSecrets } from '@/lib/resolver-flush/store';
+import { countActiveFlushTargets } from '@/lib/resolver-flush/store';
 import { flushZoneOnTargets } from '@/lib/resolver-flush/flush';
-import { normalizeZoneName } from '@/lib/resolver-flush/zone-name';
+import { resolveZoneParam } from '@/lib/resolver-flush/route-input';
 import { canFlushZoneForRequest } from '@/lib/resolver-flush/zone-access';
 
 type Ctx = { params: Promise<{ zone: string }> };
-
-function parseZone(raw: string): string | null {
-  try { return normalizeZoneName(decodeURIComponent(raw)); } catch { return null; }
-}
-
-/** PowerDNS zone id for a normalized name: "/" is stored as "=2F", with a trailing dot. */
-function pdnsZoneId(name: string): string {
-  return canonZone(name.replace(/\//g, '=2F'));
-}
 
 // GET /api/resolver-flush/zones/[zone] — { available }, never an authorization error
 export async function GET(request: NextRequest, { params }: Ctx) {
   try {
     const { zone } = await params;
-    const name = parseZone(zone);
-    if (!name || !canFlushZoneForRequest(request, pdnsZoneId(name))) {
+    const z = resolveZoneParam(zone);
+    if (!z || !canFlushZoneForRequest(request, z.pdnsId)) {
       return NextResponse.json({ available: false });
     }
-    return NextResponse.json({ available: listActiveFlushTargetsWithSecrets({ autoOnly: false }).length > 0 });
+    return NextResponse.json({ available: countActiveFlushTargets() > 0 });
   } catch {
     return NextResponse.json({ available: false });
   }
@@ -36,11 +27,11 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const { zone } = await params;
-    const name = parseZone(zone);
-    if (!name) return NextResponse.json({ error: 'Invalid zone name' }, { status: 400 });
-    authorizeZone(request, pdnsZoneId(name), 'write-records');
-    const ctx = requireAuth(getAuthContextFromHeaders(request));
-    if (listActiveFlushTargetsWithSecrets({ autoOnly: false }).length === 0) {
+    const z = resolveZoneParam(zone);
+    if (!z) return NextResponse.json({ error: 'Invalid zone name' }, { status: 400 });
+    const { name } = z;
+    const ctx = authorizeZone(request, z.pdnsId, 'write-records');
+    if (countActiveFlushTargets() === 0) {
       return NextResponse.json({ error: 'No resolver configured' }, { status: 409 });
     }
     const results = await flushZoneOnTargets(name, { autoOnly: false });

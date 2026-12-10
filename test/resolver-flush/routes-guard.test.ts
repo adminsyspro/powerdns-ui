@@ -49,6 +49,44 @@ async function main() {
   assert.ok(!body.includes(PW), 'no password in list response');
   assert.ok(body.includes('"hasPassword":true'));
 
+  // buildTargetUpdate
+  const { buildTargetUpdate, resolveZoneParam } = await import('../../src/lib/resolver-flush/route-input');
+  const storedUb = s.createFlushTarget({
+    name: 'ub', kind: 'unbound', config: { host: 'ns2.example.com', port: 8953, serverCert: CERT },
+    secrets: { clientCert: CERT, clientKey: KEY },
+  }, db);
+  const storedHttp = s.createFlushTarget({
+    name: 'ht', kind: 'http', config: { urlTemplate: 'https://x.example.com/{zone}', method: 'GET' }, secrets: {},
+  }, db);
+  let r = buildTargetUpdate(storedUb, { enabled: false });
+  assert.strictEqual(r.error, undefined);
+  assert.deepStrictEqual(r.patch, { enabled: false });
+  r = buildTargetUpdate(storedUb, { autoFlush: false });
+  assert.deepStrictEqual(r.patch, { autoFlush: false });
+  r = buildTargetUpdate(storedUb, { config: { port: 9000 } });
+  assert.strictEqual(r.error, undefined);
+  assert.deepStrictEqual(r.patch.config, { host: 'ns2.example.com', port: 9000, serverCert: CERT });
+  r = buildTargetUpdate(storedUb, { kind: 'http', config: { urlTemplate: 'https://y.example.com/{zone}' } });
+  assert.deepStrictEqual(r.patch.config, { host: 'ns2.example.com', port: 8953, serverCert: CERT }, 'body kind ignored');
+  r = buildTargetUpdate(storedHttp, { secrets: { clientKey: KEY, clientCert: CERT, password: PW } });
+  assert.deepStrictEqual(r.patch.secrets, { password: PW }, 'unbound secrets dropped on http');
+  r = buildTargetUpdate(storedUb, { secrets: { password: PW, clientKey: KEY } });
+  assert.deepStrictEqual(r.patch.secrets, { clientKey: KEY }, 'http secret dropped on unbound');
+  r = buildTargetUpdate(storedUb, { secrets: { clientKey: '', clientCert: '' } });
+  assert.strictEqual(r.patch.secrets, undefined, 'empty secrets not in patch');
+  assert.ok(buildTargetUpdate(storedUb, { config: { port: 0 } }).error);
+  assert.ok(buildTargetUpdate(storedUb, null).error);
+
+  // zone param resolution (authorization id and flushed name come from one value)
+  assert.deepStrictEqual(resolveZoneParam('0%2F25.2.0.192.in-addr.arpa'),
+    { name: '0/25.2.0.192.in-addr.arpa', pdnsId: '0=2F25.2.0.192.in-addr.arpa.' });
+  assert.strictEqual(resolveZoneParam('0=2F25.2.0.192.in-addr.arpa.')?.pdnsId, '0=2F25.2.0.192.in-addr.arpa.');
+  assert.strictEqual(resolveZoneParam('Example.COM.')?.pdnsId, 'example.com.');
+  for (const bad of ['a;b', 'a%0Ab', 'a\nb', '', '%E0%A4%A', '%24(x)']) {
+    assert.strictEqual(resolveZoneParam(bad), null, `rejects ${JSON.stringify(bad)}`);
+  }
+  assert.strictEqual(s.countActiveFlushTargets(db), 4);
+
   console.log('resolver-flush routes-guard: ok');
 }
 main().catch((e) => { console.error(e); process.exit(1); });

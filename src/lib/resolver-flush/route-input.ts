@@ -1,4 +1,6 @@
-import type { FlushTargetKind } from './types';
+import type { FlushTargetKind, HttpSecrets, UnboundSecrets } from './types';
+import { sanitizeTargetInput, type FlushTargetView } from './store';
+import { normalizeZoneName } from './zone-name';
 
 const MAX_NAME = 100;
 
@@ -25,6 +27,42 @@ export function parseTargetBody(
   return {
     name, kind: b.kind as FlushTargetKind,
     enabled: b.enabled as boolean | undefined, autoFlush: b.autoFlush as boolean | undefined,
+    // Merge order: secrets override config keys on collision (the two sets of field names are disjoint in practice).
     flat: { ...(b.config as object | undefined), ...(b.secrets as object | undefined) },
   };
+}
+
+export interface TargetPatch {
+  name?: string; enabled?: boolean; autoFlush?: boolean;
+  config?: ReturnType<typeof sanitizeTargetInput>['config'];
+  secrets?: Partial<UnboundSecrets & HttpSecrets>;
+}
+
+/**
+ * Pure PUT decision. Validation always uses the STORED kind (a `kind` in the body is ignored),
+ * so secrets of the wrong kind are dropped. Without `config` in the body the stored config is
+ * kept untouched; with it, the body is merged over the stored config (body wins).
+ */
+export function buildTargetUpdate(stored: FlushTargetView, body: unknown): { patch: TargetPatch; error?: string } {
+  const parsed = parseTargetBody(body, { nameOptional: true });
+  if ('error' in parsed) return { patch: {}, error: parsed.error };
+  const b = body as Record<string, unknown>;
+  const flat = { ...(stored.config as unknown as Record<string, unknown>), ...parsed.flat };
+  const clean = sanitizeTargetInput(stored.kind, flat, { requireSecrets: false });
+  if (clean.error) return { patch: {}, error: clean.error };
+  const patch: TargetPatch = {};
+  if (parsed.name) patch.name = parsed.name;
+  if (parsed.enabled !== undefined) patch.enabled = parsed.enabled;
+  if (parsed.autoFlush !== undefined) patch.autoFlush = parsed.autoFlush;
+  if (b.config !== undefined) patch.config = clean.config;
+  if (Object.keys(clean.secrets).length > 0) patch.secrets = clean.secrets;
+  return { patch };
+}
+
+/** Decode + normalize a zone URL segment; the one value used for both authorization and flushing. */
+export function resolveZoneParam(raw: string): { name: string; pdnsId: string } | null {
+  let name: string | null;
+  try { name = normalizeZoneName(decodeURIComponent(raw)); } catch { return null; }
+  if (!name) return null;
+  return { name, pdnsId: `${name.replace(/\//g, '=2F')}.` };
 }

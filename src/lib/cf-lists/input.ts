@@ -15,6 +15,7 @@ export function sanitizeRule(raw: unknown): ListRule {
     ips: sanitizeIps(r.ips),
     subnet: subnet || undefined,
     wwwApex: typeof r.wwwApex === 'boolean' ? r.wwwApex : true,
+    skipShadowed: typeof r.skipShadowed === 'boolean' ? r.skipShadowed : true,
   };
 }
 
@@ -56,7 +57,8 @@ export function parseThresholds(body: { maxRemovals?: unknown; maxChangePct?: un
 /** Semantic rule equality: order of ips does not matter. */
 export function sameRule(a: ListRule, b: ListRule): boolean {
   const ips = (r: ListRule) => [...r.ips].sort(compareStrings).join('\n');
-  return ips(a) === ips(b) && (a.subnet || '') === (b.subnet || '') && a.wwwApex === b.wwwApex;
+  return ips(a) === ips(b) && (a.subnet || '') === (b.subnet || '') && a.wwwApex === b.wwwApex
+    && (a.skipShadowed !== false) === (b.skipShadowed !== false);
 }
 
 export interface ListSyncUpdate {

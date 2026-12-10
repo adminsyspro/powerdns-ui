@@ -60,10 +60,38 @@ export function recordMatches(rec: SearchRecord, rule: ListRule): boolean {
   return rule.ips.includes(rec.content) || (!!rule.subnet && cidrContains(rule.subnet, rec.content));
 }
 
-export function hostnamesFor(records: SearchRecord[], rule: ListRule): Set<string> {
+/** Lower-case zone names without the trailing dot. */
+export function canonicalZoneSet(zones: Iterable<string>): Set<string> {
+  const out = new Set<string>();
+  for (const z of zones) {
+    const name = stripTrailing(z.trim(), '.').toLowerCase();
+    if (name) out.add(name);
+  }
+  return out;
+}
+
+/**
+ * True when `name`, a record of zone `zone`, is the apex of or below a more
+ * specific zone in `zones`: PowerDNS answers such names from that zone, so the
+ * record is never served. An unknown zone keeps the record.
+ */
+export function isShadowed(name: string, zone: string | undefined, zones: Set<string>): boolean {
+  if (!zone) return false;
+  const z = stripTrailing(zone, '.').toLowerCase();
+  let candidate = stripTrailing(name, '.').toLowerCase();
+  while (candidate !== z && candidate.endsWith(`.${z}`)) {
+    if (zones.has(candidate)) return true;
+    candidate = candidate.slice(candidate.indexOf('.') + 1);
+  }
+  return false;
+}
+
+/** Hostnames of the matching records. With `zones`, shadowed records are skipped. */
+export function hostnamesFor(records: SearchRecord[], rule: ListRule, zones?: Set<string>): Set<string> {
   const out = new Set<string>();
   for (const rec of records) {
     if (!recordMatches(rec, rule)) continue;
+    if (zones && isShadowed(rec.name, rec.zone, zones)) continue;
     const name = stripTrailing(rec.name, '.').toLowerCase();
     if (!name) continue;
     out.add(name);

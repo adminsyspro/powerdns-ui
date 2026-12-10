@@ -37,6 +37,7 @@ export function ListSyncDialog({
   const [ips, setIps] = React.useState('');
   const [subnet, setSubnet] = React.useState('');
   const [wwwApex, setWwwApex] = React.useState(true);
+  const [skipShadowed, setSkipShadowed] = React.useState(true);
   const [maxRemovals, setMaxRemovals] = React.useState('20');
   const [maxChangePct, setMaxChangePct] = React.useState('10');
   const [mode, setMode] = React.useState<'simulate' | 'auto'>('simulate');
@@ -57,6 +58,7 @@ export function ListSyncDialog({
       setIps(list.rule.ips.join(', '));
       setSubnet(list.rule.subnet ?? '');
       setWwwApex(list.rule.wwwApex);
+      setSkipShadowed(list.rule.skipShadowed !== false);
       setMaxRemovals(String(list.maxRemovals));
       setMaxChangePct(String(list.maxChangePct));
       setMode(list.mode);
@@ -66,6 +68,7 @@ export function ListSyncDialog({
       setIps('');
       setSubnet('');
       setWwwApex(true);
+      setSkipShadowed(true);
       setMaxRemovals('20');
       setMaxChangePct('10');
       setMode('simulate');
@@ -107,7 +110,7 @@ export function ListSyncDialog({
   const save = async () => {
     setSaving(true);
     setError(null);
-    const rule = { ips: splitIps(ips), subnet: subnet.trim() || undefined, wwwApex };
+    const rule = { ips: splitIps(ips), subnet: subnet.trim() || undefined, wwwApex, skipShadowed };
     const thresholds = {
       maxRemovals: maxRemovals.trim() ? Number(maxRemovals) : undefined,
       maxChangePct: maxChangePct.trim() ? Number(maxChangePct) : undefined,
@@ -198,6 +201,15 @@ export function ListSyncDialog({
           <div className="flex items-center gap-2">
             <Checkbox id="ls-www" checked={wwwApex} onCheckedChange={(v) => setWwwApex(v === true)} />
             <Label htmlFor="ls-www">Add www. to bare domains</Label>
+          </div>
+          <div className="flex items-start gap-2">
+            <Checkbox id="ls-shadowed" className="mt-0.5" checked={skipShadowed} onCheckedChange={(v) => setSkipShadowed(v === true)} />
+            <div className="space-y-0.5">
+              <Label htmlFor="ls-shadowed">Ignore records hidden by a more specific zone</Label>
+              <p className="text-xs text-muted-foreground">
+                E.g. leftover A records under a delegated subdomain that has its own zone: PowerDNS never serves them.
+              </p>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

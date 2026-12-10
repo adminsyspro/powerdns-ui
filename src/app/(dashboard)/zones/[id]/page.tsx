@@ -801,9 +801,12 @@ export default function ZoneDetailPage() {
       {/* Header + Zone info bar */}
       <Card>
         <CardContent className="py-3">
-          {/* Line 1: Zone switcher + NS + Expiration + Actions */}
-          <div className="flex items-center gap-3 mb-3">
-            <div className="flex items-center gap-3 flex-wrap min-w-0">
+          {/* Line 1: Zone switcher + NS + Expiration + Actions. It wraps on narrower
+              screens: the actions stay on the first row (order-2) and the traffic
+              sparklines move to their own full-width row below (order-3) until 2xl,
+              where they sit between the metadata and the actions again. */}
+          <div className="flex flex-wrap items-center gap-3 mb-3">
+            <div className="order-1 flex items-center gap-3 flex-wrap min-w-0">
               <Button variant="ghost" size="icon" className="flex-shrink-0" asChild>
                 <Link href="/zones"><ArrowLeft className="h-4 w-4" /></Link>
               </Button>
@@ -893,10 +896,10 @@ export default function ZoneDetailPage() {
               )}
             </div>
             {/* Middle: traffic sparklines fill all width between the left metadata and the action buttons (self-gates to empty when the zone is not replicated). */}
-            <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="order-3 basis-full min-w-0 overflow-hidden empty:hidden 2xl:order-2 2xl:basis-0 2xl:flex-1">
               <ZoneTrafficSparklines zoneName={zoneId} />
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="order-2 ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 2xl:order-3 2xl:ml-0">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="outline" size="icon" className="h-9 w-9" onClick={refetch} aria-label="Refresh">

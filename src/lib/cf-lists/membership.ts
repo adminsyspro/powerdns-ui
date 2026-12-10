@@ -89,13 +89,22 @@ export function isShadowed(name: string, zone: string | undefined, zones: Set<st
 /** Hostnames of the matching records. With `zones`, shadowed records are skipped. */
 export function hostnamesFor(records: SearchRecord[], rule: ListRule, zones?: Set<string>): Set<string> {
   const out = new Set<string>();
+  const explicit = new Set<string>();
   for (const rec of records) {
     if (!recordMatches(rec, rule)) continue;
     if (zones && isShadowed(rec.name, rec.zone, zones)) continue;
     const name = stripTrailing(rec.name, '.').toLowerCase();
     if (!name) continue;
     out.add(name);
+    explicit.add(name);
     if (rule.wwwApex && !name.startsWith('www.') && name.split('.').length - 1 === 1) out.add(`www.${name}`);
+  }
+  // Cloudflare treats "*.x" as covering "x" and rejects "x" as a duplicate item
+  // of the same list: keep only the wildcard. The "www." added by the rule is
+  // covered by the wildcard too and dropped; explicit records are kept.
+  for (const name of [...out]) {
+    if (out.has(`*.${name}`)) out.delete(name);
+    else if (name.startsWith('www.') && !explicit.has(name) && out.has(`*.${name.slice(4)}`)) out.delete(name);
   }
   return out;
 }

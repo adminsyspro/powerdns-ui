@@ -76,3 +76,19 @@ assert.deepEqual([...hostnamesFor(shadowRecs, { ips: ['192.0.2.10'], wwwApex: tr
 assert.deepEqual([...hostnamesFor(shadowRecs, { ips: ['192.0.2.10'], wwwApex: true })].sort(),
   ['aide.example', 'test.aide.example', 'www.aide.example', 'www.test.aide.example'], 'kept without a zone set');
 console.log('cf-lists shadowed: ALL PASSED');
+
+// Wildcard + apex: Cloudflare treats "*.x" as covering "x" and rejects "x" as a
+// duplicate item, so only the wildcard is kept.
+{
+  const W = (name: string) => ({ name, content: '192.0.2.10', type: 'A', disabled: false });
+  const got = [...hostnamesFor([W('*.shop.example.'), W('shop.example.'), W('other.example.'), W('*.solo.example.')],
+    { ips: ['192.0.2.10'], wwwApex: false })].sort();
+  assert.deepEqual(got, ['*.shop.example', '*.solo.example', 'other.example']);
+  // order does not matter (apex seen before its wildcard)
+  const got2 = [...hostnamesFor([W('shop.example.'), W('*.shop.example.')], { ips: ['192.0.2.10'], wwwApex: false })];
+  assert.deepEqual(got2, ['*.shop.example']);
+  // www added by the rule for a bare domain is also dropped when "*.domain" is present
+  const got3 = [...hostnamesFor([W('shop.example.'), W('*.shop.example.')], { ips: ['192.0.2.10'], wwwApex: true })].sort();
+  assert.deepEqual(got3, ['*.shop.example']);
+  console.log('cf-lists wildcard apex: ALL PASSED');
+}

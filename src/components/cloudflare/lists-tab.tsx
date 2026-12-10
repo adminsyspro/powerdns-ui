@@ -211,7 +211,7 @@ export function ListsTab() {
           title: `Changes for ${flow.list.listName}`,
           description: flow.list.mode === 'auto'
             ? undefined
-            : 'Simulation: nothing is written unless you apply. Make sure the cron script for this list is stopped, otherwise two writers will fight over the list.',
+            : 'Simulation: nothing is written unless you apply.',
           diff: flow.diff, reason: flow.reason, notice: flow.notice, error: flow.error, canConfirm: true, confirmLabel: 'Apply',
         };
 

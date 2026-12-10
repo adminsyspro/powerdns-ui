@@ -18,19 +18,17 @@ assert.strictEqual(r.patch.mode, 'simulate');
 r = decideListSyncUpdate(base, {}, { connectionId: 'conn-b' });
 assert.strictEqual(r.patch.mode, 'simulate');
 
-// rule/connection change with auto requested: simulate, no cronStopped demanded
+// rule/connection change with auto requested: still back to simulate
 r = decideListSyncUpdate(simulate, { mode: 'auto' }, { connectionId: 'conn-b' });
 assert.strictEqual(r.error, undefined);
 assert.strictEqual(r.patch.mode, 'simulate');
 
-// auto without cronStopped -> error; with -> auto
+// simulate -> auto needs no extra confirmation
 r = decideListSyncUpdate(simulate, { mode: 'auto' }, {});
-assert.ok(r.error && /cronStopped/.test(r.error));
-r = decideListSyncUpdate(simulate, { mode: 'auto', cronStopped: true }, {});
 assert.strictEqual(r.error, undefined);
 assert.strictEqual(r.patch.mode, 'auto');
 
-// already-auto list stays auto without cronStopped
+// already-auto list stays auto
 r = decideListSyncUpdate(base, { mode: 'auto' }, {});
 assert.strictEqual(r.error, undefined);
 assert.strictEqual(r.patch.mode, 'auto');

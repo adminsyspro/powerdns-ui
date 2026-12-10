@@ -45,6 +45,7 @@ export function FlushTargetsSettings() {
   const [targets, setTargets] = React.useState<FlushTargetView[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [dialog, setDialog] = React.useState<{ open: boolean; kind: FlushTargetKind; target: FlushTargetView | null }>(
     { open: false, kind: 'unbound', target: null },
@@ -52,27 +53,29 @@ export function FlushTargetsSettings() {
 
   const load = React.useCallback(async () => {
     const res = await api.fetchFlushTargets();
-    if (res.data) setTargets(res.data);
-    setError(res.error ?? null);
+    if (res.data) { setTargets(res.data); setLoadFailed(false); }
+    else { setLoadFailed(true); if (res.error) setError(res.error); }
     setLoading(false);
   }, []);
 
   React.useEffect(() => { void load(); }, [load]);
 
   const patch = async (t: FlushTargetView, input: api.FlushTargetInput) => {
+    setError(null);
     setBusyId(t.id);
     const res = await api.updateFlushTarget(t.id, input);
     setBusyId(null);
-    setError(res.error ?? null);
     await load();
+    if (res.error) setError(res.error);
   };
 
   const test = async (t: FlushTargetView) => {
+    setError(null);
     setBusyId(t.id);
     const res = await api.testFlushTarget(t.id);
     setBusyId(null);
-    setError(res.error ?? null);
     await load();
+    if (res.error) setError(res.error);
   };
 
   const remove = async (t: FlushTargetView) => {
@@ -83,11 +86,12 @@ export function FlushTargetsSettings() {
       variant: 'destructive',
     });
     if (!ok) return;
+    setError(null);
     setBusyId(t.id);
     const res = await api.deleteFlushTarget(t.id);
     setBusyId(null);
-    setError(res.error ?? null);
     await load();
+    if (res.error) setError(res.error);
   };
 
   return (
@@ -112,7 +116,7 @@ export function FlushTargetsSettings() {
         {error && <p className="text-sm text-destructive">{error}</p>}
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : targets.length === 0 ? (
+        ) : loadFailed && targets.length === 0 ? null : targets.length === 0 ? (
           <p className="text-sm text-muted-foreground">No target configured.</p>
         ) : (
           <Table>
@@ -229,7 +233,7 @@ function TargetDialog({ open, kind, target, onClose, onSaved }: {
     setSaving(true);
     setError(null);
     const config: Record<string, unknown> = kind === 'unbound'
-      ? { host: host.trim(), port: Number(port), serverCert }
+      ? { host: host.trim(), ...(port.trim() ? { port: Number(port) } : {}), serverCert }
       : { urlTemplate: urlTemplate.trim(), method, username: username.trim(), caCert };
     // Empty secrets are sent as-is: on edit the server keeps the stored value.
     const secrets: Record<string, unknown> = kind === 'unbound' ? { clientCert, clientKey } : { password };

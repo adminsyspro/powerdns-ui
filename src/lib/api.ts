@@ -19,6 +19,8 @@ import type { ZonePreview } from '@/lib/integrations/preview';
 import type { AcmeAccount, AcmeAccountInput, AcmeAccountPatch, Certificate, CertEvent, InternalCaStatus } from '@/lib/certs/types';
 import type { ActivityEntry } from '@/lib/activity/log';
 import type { CertificateDistribution, DistributionConnection, ProviderType } from '@/lib/certs/distribution/types';
+import type { FlushTargetView } from '@/lib/resolver-flush/store';
+import type { FlushResult } from '@/lib/resolver-flush/types';
 
 export type NsAuditResponse = NsAuditResults & { scan: NsAuditScanState };
 
@@ -988,9 +990,6 @@ export function fetchActivity(params: { page?: number; pageSize?: number; action
 }
 
 // ---- Resolver cache flush ----
-
-import type { FlushTargetView } from '@/lib/resolver-flush/store';
-import type { FlushResult } from '@/lib/resolver-flush/types';
 
 export interface FlushTargetInput {
   name?: string;

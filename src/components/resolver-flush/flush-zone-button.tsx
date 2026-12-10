@@ -19,6 +19,7 @@ export function FlushZoneButton({ zone }: { zone: string }) {
 
   React.useEffect(() => {
     let cancelled = false;
+    setAvailable(false);
     void api.fetchZoneFlushAvailability(zone).then((res) => {
       if (!cancelled) setAvailable(res.data?.available === true);
     });

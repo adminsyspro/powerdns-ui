@@ -986,3 +986,64 @@ export function fetchActivity(params: { page?: number; pageSize?: number; action
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v));
   return apiRequest<PaginatedActivity>(`/api/activity?${qs}`);
 }
+
+// ---- Resolver cache flush ----
+
+import type { FlushTargetView } from '@/lib/resolver-flush/store';
+import type { FlushResult } from '@/lib/resolver-flush/types';
+
+export interface FlushTargetInput {
+  name?: string;
+  kind?: 'unbound' | 'http';
+  enabled?: boolean;
+  autoFlush?: boolean;
+  config?: Record<string, unknown>;
+  secrets?: Record<string, unknown>;
+}
+
+export interface ZoneFlushResult {
+  targetId: string;
+  targetName: string;
+  ok: boolean;
+  message: string;
+}
+
+export async function fetchFlushTargets() {
+  return apiRequest<FlushTargetView[]>('/api/resolver-flush/targets');
+}
+
+export async function createFlushTarget(input: FlushTargetInput) {
+  return apiRequest<FlushTargetView>('/api/resolver-flush/targets', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateFlushTarget(id: string, input: FlushTargetInput) {
+  return apiRequest<FlushTargetView>(`/api/resolver-flush/targets/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteFlushTarget(id: string) {
+  return apiRequest<{ ok: boolean }>(`/api/resolver-flush/targets/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function testFlushTarget(id: string) {
+  return apiRequest<FlushResult>(`/api/resolver-flush/targets/${encodeURIComponent(id)}/test`, {
+    method: 'POST',
+  });
+}
+
+export async function fetchZoneFlushAvailability(zone: string) {
+  return apiRequest<{ available: boolean }>(`/api/resolver-flush/zones/${encodeURIComponent(zone)}`);
+}
+
+export async function flushZoneResolvers(zone: string) {
+  return apiRequest<ZoneFlushResult[]>(`/api/resolver-flush/zones/${encodeURIComponent(zone)}`, {
+    method: 'POST',
+  });
+}

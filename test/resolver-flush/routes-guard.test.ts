@@ -82,6 +82,15 @@ async function main() {
     { name: '0/25.2.0.192.in-addr.arpa', pdnsId: '0=2F25.2.0.192.in-addr.arpa.' });
   assert.strictEqual(resolveZoneParam('0=2F25.2.0.192.in-addr.arpa.')?.pdnsId, '0=2F25.2.0.192.in-addr.arpa.');
   assert.strictEqual(resolveZoneParam('Example.COM.')?.pdnsId, 'example.com.');
+  assert.strictEqual(resolveZoneParam('=5Fmsdcs.corp.example.')?.name, '_msdcs.corp.example');
+  assert.strictEqual(resolveZoneParam('_msdcs.corp.example')?.pdnsId, '=5Fmsdcs.corp.example.');
+  const { coarseFlushMessage } = await import('../../src/lib/resolver-flush/route-input');
+  assert.strictEqual(coarseFlushMessage('anything', true), 'ok');
+  assert.strictEqual(coarseFlushMessage('timeout after 5000 ms', false), 'timeout');
+  assert.strictEqual(coarseFlushMessage('HTTP 503 Service Unavailable: body', false), 'HTTP 503');
+  assert.strictEqual(coarseFlushMessage('connect ECONNREFUSED 192.0.2.5:8953', false), 'failed');
+  assert.strictEqual(coarseFlushMessage('getaddrinfo ENOTFOUND host.example', false), 'failed');
+  assert.strictEqual(coarseFlushMessage('', false), 'failed');
   for (const bad of ['a;b', 'a%0Ab', 'a\nb', '', '%E0%A4%A', '%24(x)']) {
     assert.strictEqual(resolveZoneParam(bad), null, `rejects ${JSON.stringify(bad)}`);
   }

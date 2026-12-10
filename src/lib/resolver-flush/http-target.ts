@@ -59,6 +59,8 @@ export function httpFlush(
       authB64 = Buffer.from(`${cfg.username}:${secrets.password ?? ''}`).toString('base64');
       headers.Authorization = `Basic ${authB64}`;
     }
+    // No body: declare it so POST/DELETE are not sent chunked.
+    if (cfg.method === 'POST' || cfg.method === 'DELETE') headers['Content-Length'] = '0';
     const reqOpts: https.RequestOptions = { method: cfg.method ?? 'GET', headers };
     if (cfg.caCert) reqOpts.ca = cfg.caCert;
 

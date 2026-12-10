@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth/authz';
 import { errorResponse } from '@/lib/cf-lists/http';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
 import { getFlushTargetWithSecrets, recordTestResult } from '@/lib/resolver-flush/store';
+import { isTargetComplete, TARGET_MISCONFIGURED_MESSAGE } from '@/lib/resolver-flush/flush';
 import { unboundStatus } from '@/lib/resolver-flush/unbound-target';
 import { httpFlush } from '@/lib/resolver-flush/http-target';
 import type { FlushResult, HttpConfig, HttpSecrets, UnboundConfig, UnboundSecrets } from '@/lib/resolver-flush/types';
@@ -18,7 +19,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (!target) return NextResponse.json({ error: 'Target not found' }, { status: 404 });
     let result: FlushResult;
     try {
-      result = target.kind === 'unbound'
+      result = !isTargetComplete(target)
+        ? { ok: false, message: TARGET_MISCONFIGURED_MESSAGE }
+        : target.kind === 'unbound'
         ? await unboundStatus(target.config as UnboundConfig, target.secrets as UnboundSecrets)
         : await httpFlush(target.config as HttpConfig, target.secrets as HttpSecrets, 'example.com');
     } catch {

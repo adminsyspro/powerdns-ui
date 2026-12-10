@@ -1,6 +1,6 @@
 import type { FlushTargetKind, HttpSecrets, UnboundSecrets } from './types';
 import { sanitizeTargetInput, type FlushTargetView } from './store';
-import { normalizeZoneName } from './zone-name';
+import { normalizeZoneName, toPdnsZoneId } from './zone-name';
 
 const MAX_NAME = 100;
 
@@ -64,5 +64,15 @@ export function resolveZoneParam(raw: string): { name: string; pdnsId: string } 
   let name: string | null;
   try { name = normalizeZoneName(decodeURIComponent(raw)); } catch { return null; }
   if (!name) return null;
-  return { name, pdnsId: `${name.replace(/\//g, '=2F')}.` };
+  return { name, pdnsId: toPdnsZoneId(name) };
+}
+
+/** Coarse per-target message for callers who must not see internal details. */
+export function coarseFlushMessage(msg: string, ok: boolean): string {
+  if (ok) return 'ok';
+  const m = String(msg ?? '');
+  if (m.includes('timeout')) return 'timeout';
+  const h = /^HTTP (\d{3})/.exec(m);
+  if (h) return `HTTP ${h[1]}`;
+  return 'failed';
 }

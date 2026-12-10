@@ -245,7 +245,13 @@ function TargetDialog({ open, kind, target, onClose, onSaved }: {
     onSaved();
   };
 
-  const keepHint = editing ? 'leave empty to keep the current one' : undefined;
+  const storedHint = (has: boolean | undefined) => (editing
+    ? (has ? 'stored — leave empty to keep the current one' : 'not set')
+    : undefined);
+  const keepCert = storedHint(target?.hasClientCert);
+  const keepKey = storedHint(target?.hasClientKey);
+  const keepPass = storedHint(target?.hasPassword);
+  const insecureAuth = kind === 'http' && !!username.trim() && /^http:\/\//i.test(urlTemplate.trim());
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -286,13 +292,13 @@ function TargetDialog({ open, kind, target, onClose, onSaved }: {
                 <Label htmlFor="ft-ccert">Client certificate</Label>
                 <Textarea id="ft-ccert" className={PEM_CLASS} value={clientCert} onChange={(e) => setClientCert(e.target.value)}
                   placeholder="-----BEGIN CERTIFICATE-----" />
-                {keepHint && <p className="text-xs text-muted-foreground">{keepHint}</p>}
+                {keepCert && <p className="text-xs text-muted-foreground">{keepCert}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ft-ckey">Client key</Label>
                 <Textarea id="ft-ckey" className={PEM_CLASS} value={clientKey} onChange={(e) => setClientKey(e.target.value)}
                   placeholder="-----BEGIN PRIVATE KEY-----" />
-                {keepHint && <p className="text-xs text-muted-foreground">{keepHint}</p>}
+                {keepKey && <p className="text-xs text-muted-foreground">{keepKey}</p>}
               </div>
             </>
           ) : (
@@ -322,13 +328,17 @@ function TargetDialog({ open, kind, target, onClose, onSaved }: {
                 <div className="space-y-1.5">
                   <Label htmlFor="ft-pass">Password</Label>
                   <Input id="ft-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-                  {editing && <p className="text-xs text-muted-foreground">leave empty to keep</p>}
+                  {keepPass && <p className="text-xs text-muted-foreground">{keepPass}</p>}
                 </div>
               </div>
+              {insecureAuth && (
+                <p className="text-sm text-destructive">Credentials will be sent unencrypted (the URL starts with http://).</p>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="ft-ca">CA certificate (optional)</Label>
                 <Textarea id="ft-ca" className={PEM_CLASS} value={caCert} onChange={(e) => setCaCert(e.target.value)}
                   placeholder="-----BEGIN CERTIFICATE-----" />
+                <p className="text-xs text-muted-foreground">Trusted instead of the system CAs when set.</p>
               </div>
             </>
           )}

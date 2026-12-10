@@ -12,7 +12,7 @@ const RESULT_MS = 5000;
 export function FlushZoneButton({ zone }: { zone: string }) {
   const [available, setAvailable] = React.useState(false);
   const [flushing, setFlushing] = React.useState(false);
-  const [results, setResults] = React.useState<{ text: string; ok: boolean }[] | null>(null);
+  const [results, setResults] = React.useState<{ id: string; text: string; ok: boolean }[] | null>(null);
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   React.useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
@@ -26,7 +26,7 @@ export function FlushZoneButton({ zone }: { zone: string }) {
     return () => { cancelled = true; };
   }, [zone]);
 
-  const show = (items: { text: string; ok: boolean }[]) => {
+  const show = (items: { id: string; text: string; ok: boolean }[]) => {
     if (timerRef.current) clearTimeout(timerRef.current);
     setResults(items);
     timerRef.current = setTimeout(() => setResults(null), RESULT_MS);
@@ -38,10 +38,10 @@ export function FlushZoneButton({ zone }: { zone: string }) {
     const res = await api.flushZoneResolvers(zone);
     setFlushing(false);
     if (res.error || !res.data) {
-      show([{ text: res.error ?? 'Flush failed', ok: false }]);
+      show([{ id: 'error', text: res.error ?? 'Flush failed', ok: false }]);
       return;
     }
-    show(res.data.map((r: ZoneFlushResult) => ({ text: `${r.targetName}: ${r.message}`, ok: r.ok })));
+    show(res.data.map((r: ZoneFlushResult) => ({ id: r.targetId, text: `${r.targetName}: ${r.message}`, ok: r.ok })));
   };
 
   if (!available) return null;
@@ -55,7 +55,7 @@ export function FlushZoneButton({ zone }: { zone: string }) {
       {results && (
         <div className="text-xs" role="status">
           {results.map((r) => (
-            <div key={r.text} className={r.ok ? 'text-green-600 dark:text-green-400' : 'text-destructive'}>{r.text}</div>
+            <div key={r.id} className={r.ok ? 'text-green-600 dark:text-green-400' : 'text-destructive'}>{r.text}</div>
           ))}
         </div>
       )}

@@ -56,6 +56,10 @@ async function main() {
   assert.strictEqual(m.fake.opts?.method, 'POST');
   assert.strictEqual(m.fake.opts?.headers?.Authorization, 'Basic ' + Buffer.from('u:p').toString('base64'));
   assert.strictEqual(m.fake.opts?.ca, 'PEM');
+  assert.strictEqual(m.fake.opts?.headers?.['Content-Length'], '0');
+  m = makeRequest(respond(204));
+  await httpFlush(base, {}, 'a.example', { request: m.request });
+  assert.ok(!m.fake.opts?.headers || !('Content-Length' in m.fake.opts.headers), 'GET has no Content-Length');
 
   // 401, password never leaked
   const secret = 'S3cretPw-' + Math.random().toString(36).slice(2);

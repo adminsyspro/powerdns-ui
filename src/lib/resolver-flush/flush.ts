@@ -22,18 +22,30 @@ const MISCONFIGURED: FlushResult = { ok: false, message: 'target misconfigured' 
 
 const warn = (msg: string) => console.warn(`[resolver-flush] ${msg}`);
 
+/** True when the target has everything its client needs (no client call otherwise). */
+export function isTargetComplete(t: Pick<FlushTargetFull, 'kind' | 'config' | 'secrets'>): boolean {
+  if (t.kind === 'unbound') {
+    const cfg = (t.config ?? {}) as Partial<UnboundConfig>;
+    const secrets = (t.secrets ?? {}) as Partial<UnboundSecrets>;
+    return !!(cfg.host && cfg.serverCert && secrets.clientCert && secrets.clientKey);
+  }
+  if (t.kind === 'http') return !!((t.config ?? {}) as Partial<HttpConfig>).urlTemplate;
+  return false;
+}
+
+export const TARGET_MISCONFIGURED_MESSAGE = MISCONFIGURED.message;
+
 /** Never throws: missing config or secrets fail without calling a client. */
 async function defaultFlushOne(t: FlushTargetFull, zone: string): Promise<FlushResult> {
   try {
+    if (!isTargetComplete(t)) return { ...MISCONFIGURED };
     if (t.kind === 'unbound') {
       const cfg = (t.config ?? {}) as Partial<UnboundConfig>;
       const secrets = (t.secrets ?? {}) as Partial<UnboundSecrets>;
-      if (!cfg.host || !cfg.serverCert || !secrets.clientCert || !secrets.clientKey) return { ...MISCONFIGURED };
       return await unboundFlush(cfg as UnboundConfig, secrets as UnboundSecrets, zone);
     }
     if (t.kind === 'http') {
       const cfg = (t.config ?? {}) as Partial<HttpConfig>;
-      if (!cfg.urlTemplate) return { ...MISCONFIGURED };
       return await httpFlush(cfg as HttpConfig, (t.secrets ?? {}) as HttpSecrets, zone);
     }
     return { ...MISCONFIGURED };
@@ -107,7 +119,7 @@ async function runScheduledFlush(zone: string, deps: FlushDeps): Promise<void> {
   deps.log({
     actorId: null, actorName: 'system',
     action: 'sync', resourceType: 'zone',
-    resourceName: zone, details,
+    resourceId: zone, resourceName: zone, details,
   });
 }
 

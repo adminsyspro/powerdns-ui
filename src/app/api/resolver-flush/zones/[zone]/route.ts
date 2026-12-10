@@ -4,7 +4,7 @@ import { authorizeZone } from '@/lib/integrations/zone-auth';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
 import { countActiveFlushTargets } from '@/lib/resolver-flush/store';
 import { flushZoneOnTargets } from '@/lib/resolver-flush/flush';
-import { resolveZoneParam } from '@/lib/resolver-flush/route-input';
+import { resolveZoneParam, coarseFlushMessage } from '@/lib/resolver-flush/route-input';
 import { canFlushZoneForRequest } from '@/lib/resolver-flush/zone-access';
 
 type Ctx = { params: Promise<{ zone: string }> };
@@ -40,7 +40,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       resourceId: name, resourceName: name,
       details: `Resolver cache flush: ${name}: ${results.map((r) => `${r.targetName}: ${r.ok ? 'ok' : r.message}`).join('; ')}`,
     });
-    return NextResponse.json(results);
+    // Raw messages can expose internal hosts/ports or upstream API bodies: staff only.
+    if (ctx.role === 'Administrator' || ctx.role === 'Operator') return NextResponse.json(results);
+    return NextResponse.json(results.map((r) => ({ ...r, message: coarseFlushMessage(r.message, r.ok) })));
   } catch (e) {
     return authzErrorResponse(e);
   }

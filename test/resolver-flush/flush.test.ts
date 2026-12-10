@@ -154,6 +154,7 @@ async function main() {
     assert.strictEqual(e.action, 'sync');
     assert.strictEqual(e.resourceType, 'zone');
     assert.strictEqual(e.resourceName, 'fail.example');
+    assert.strictEqual(e.resourceId, 'fail.example');
     assert.strictEqual(
       e.details,
       'Resolver cache flush failed: name-bad: refused bad; name-bad2: refused bad2',
@@ -260,6 +261,20 @@ async function main() {
       schedule: (z) => { after.push(z); throw new Error('y'); },
     }));
     assert.deepStrictEqual(after, ['example.com']);
+  }
+
+  {
+    const { isTargetComplete } = await import('@/lib/resolver-flush/flush');
+    const ub = { kind: 'unbound' as const, config: { host: 'h.example', port: 8953, serverCert: 'C' }, secrets: { clientCert: 'A', clientKey: 'K' } };
+    assert.strictEqual(isTargetComplete(ub as never), true);
+    for (const miss of ['host', 'serverCert'] as const) {
+      assert.strictEqual(isTargetComplete({ ...ub, config: { ...ub.config, [miss]: '' } } as never), false, miss);
+    }
+    for (const miss of ['clientCert', 'clientKey'] as const) {
+      assert.strictEqual(isTargetComplete({ ...ub, secrets: { ...ub.secrets, [miss]: '' } } as never), false, miss);
+    }
+    assert.strictEqual(isTargetComplete({ kind: 'http', config: { urlTemplate: 'https://x.example/{zone}' }, secrets: {} } as never), true);
+    assert.strictEqual(isTargetComplete({ kind: 'http', config: {}, secrets: {} } as never), false);
   }
 
   const timers = (globalThis as { __resolverFlushTimers?: Map<string, unknown> }).__resolverFlushTimers;

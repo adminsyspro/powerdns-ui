@@ -6,18 +6,20 @@ import { getIntegration, getIntegrationCredentials } from '@/lib/integrations/st
 import { addListItems, deleteListItems, getListItems } from './cloudflare-lists';
 import { checkSource, checkThresholds, compareStrings, computeDiff, diffToken, isEmptyDiff, type ListDiff } from './diff';
 import { validateRule } from './membership';
-import { fetchDesiredHostnames, pdnsSearchFn } from './pdns-source';
+import { fetchDesiredHostnames, pdnsSearchFn, pdnsZonesFn } from './pdns-source';
 import {
   getListSync, insertRun, lastAppliedRun, setListState, updateListSync,
   updateRunOutcome,
   type ListStatus, type ListSync, type PendingDiff, type RunOutcome, type RunTrigger,
 } from './store';
-import type { SearchFn } from './types';
+import type { SearchFn, ZonesFn } from './types';
 
 export interface SyncDeps {
   db: Database.Database;
   /** undefined = the PDNS connection was deleted. */
   searchFor(connectionId: string): SearchFn | undefined;
+  /** Zone list of the same connection (shadowed-record filter). undefined = connection deleted. */
+  zonesFor(connectionId: string): ZonesFn | undefined;
   /** undefined = integration missing, or token / account id missing or unreadable. */
   credentialsFor(integrationId: string): { token: string; accountId: string } | undefined;
   cf: { getItems: typeof getListItems; deleteItems: typeof deleteListItems; addItems: typeof addListItems };
@@ -51,6 +53,10 @@ export function defaultDeps(): SyncDeps {
     searchFor: (connectionId) => {
       const conn = getConnectionById(connectionId);
       return conn ? pdnsSearchFn(conn) : undefined;
+    },
+    zonesFor: (connectionId) => {
+      const conn = getConnectionById(connectionId);
+      return conn ? pdnsZonesFn(conn) : undefined;
     },
     credentialsFor: (integrationId) => {
       const token = getIntegrationCredentials(integrationId)?.apiToken;
@@ -112,14 +118,16 @@ async function readCloudflare(list: ListSync, deps: SyncDeps): Promise<Read<CfSt
 
 async function readPdns(list: ListSync, deps: SyncDeps): Promise<Read<{ desired: Set<string>; truncated: boolean }>> {
   let search: SearchFn | undefined;
+  let zones: ZonesFn | undefined;
   try {
     search = deps.searchFor(list.connectionId);
+    zones = deps.zonesFor(list.connectionId);
   } catch (e) {
     return { ok: false, reason: `PDNS connection unusable: ${errorText(e)}` };
   }
   if (!search) return { ok: false, reason: 'PDNS connection not found' };
   try {
-    const r = await fetchDesiredHostnames(search, list.rule);
+    const r = await fetchDesiredHostnames(search, list.rule, zones);
     return { ok: true, value: { desired: r.hostnames, truncated: r.truncated } };
   } catch (e) {
     return { ok: false, reason: `PDNS search failed: ${errorText(e)}` };

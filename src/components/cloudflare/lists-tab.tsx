@@ -36,6 +36,7 @@ function ruleSummary(l: ListSyncRow): string {
     s += ` + ${mask ? `/${mask}` : l.rule.subnet}`;
   }
   if (l.rule.wwwApex) s += ' · www';
+  if (l.rule.skipShadowed === false) s += ' · incl. hidden records';
   return s;
 }
 

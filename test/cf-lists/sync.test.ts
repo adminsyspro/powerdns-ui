@@ -102,6 +102,10 @@ async function main() {
         assert.strictEqual(connectionId, 'conn-1');
         return searchAvailable ? searchFn : undefined;
       },
+      zonesFor: (connectionId: string) => {
+        assert.strictEqual(connectionId, 'conn-1');
+        return searchAvailable ? async () => ['example.'] : undefined;
+      },
       cf: cf as unknown as import('../../src/lib/cf-lists/sync').SyncDeps['cf'],
       now: () => ++clock,
     };

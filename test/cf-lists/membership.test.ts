@@ -51,3 +51,28 @@ assert.equal(stripTrailing('exemple.fr', '.'), 'exemple.fr');
 assert.equal(stripTrailing('...', '.'), '');
 assert.equal(stripTrailing('', '.'), '');
 console.log('cf-lists stripTrailing: ALL PASSED');
+
+// Shadowed records: a record of zone Z whose name is (under) a more specific zone
+// hosted on the same PowerDNS is never served (PowerDNS answers from that zone).
+import { isShadowed, canonicalZoneSet } from '../../src/lib/cf-lists/membership';
+const zones = canonicalZoneSet(['aide.example.', 'test.aide.example.', 'Other.Example']);
+assert.deepEqual([...zones].sort(), ['aide.example', 'other.example', 'test.aide.example']);
+assert.equal(isShadowed('test.aide.example.', 'aide.example.', zones), true, 'name is the child zone apex');
+assert.equal(isShadowed('www.test.aide.example', 'aide.example', zones), true, 'name below the child zone');
+assert.equal(isShadowed('a.b.test.aide.example.', 'aide.example.', zones), true, 'deeper below the child zone');
+assert.equal(isShadowed('test.aide.example.', 'test.aide.example.', zones), false, 'record of the child zone itself');
+assert.equal(isShadowed('www.aide.example.', 'aide.example.', zones), false, 'no more specific zone');
+assert.equal(isShadowed('aide.example.', 'aide.example.', zones), false, 'apex of its own zone');
+assert.equal(isShadowed('mytest.aide.example.', 'aide.example.', zones), false, 'label suffix is not a subzone');
+assert.equal(isShadowed('x.aide.example.', undefined, zones), false, 'unknown zone: kept');
+
+const shadowRecs = [
+  { name: 'aide.example.', zone: 'aide.example.', content: '192.0.2.10', type: 'A', disabled: false },
+  { name: 'test.aide.example.', zone: 'aide.example.', content: '192.0.2.10', type: 'A', disabled: false },
+  { name: 'www.test.aide.example.', zone: 'aide.example.', content: '192.0.2.10', type: 'A', disabled: false },
+];
+assert.deepEqual([...hostnamesFor(shadowRecs, { ips: ['192.0.2.10'], wwwApex: true }, zones)].sort(),
+  ['aide.example', 'www.aide.example'], 'shadowed names dropped when a zone set is given');
+assert.deepEqual([...hostnamesFor(shadowRecs, { ips: ['192.0.2.10'], wwwApex: true })].sort(),
+  ['aide.example', 'test.aide.example', 'www.aide.example', 'www.test.aide.example'], 'kept without a zone set');
+console.log('cf-lists shadowed: ALL PASSED');

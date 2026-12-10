@@ -65,12 +65,11 @@ export interface ListSyncUpdate {
 
 /**
  * PUT decision: which patch to apply to `current`. A rule or connection change
- * always puts the list back in simulate. Switching a non-auto list to auto
- * (result mode) requires body.cronStopped === true.
+ * always puts the list back in simulate.
  */
 export function decideListSyncUpdate(
   current: ListSync,
-  body: { mode?: unknown; cronStopped?: unknown; maxRemovals?: unknown; maxChangePct?: unknown },
+  body: { mode?: unknown; maxRemovals?: unknown; maxChangePct?: unknown },
   next: { connectionId?: string; rule?: ListRule },
 ): { patch: ListSyncUpdate; error?: string } {
   const patch: ListSyncUpdate = {};
@@ -85,10 +84,6 @@ export function decideListSyncUpdate(
   const ruleChanged = next.rule !== undefined && !sameRule(next.rule, current.rule);
   const connChanged = next.connectionId !== undefined && next.connectionId !== current.connectionId;
   if (ruleChanged || connChanged) mode = 'simulate';
-  if (mode === 'auto' && current.mode !== 'auto' && body.cronStopped !== true) {
-    return { patch, error: 'Switching to auto requires cronStopped: true. The legacy cron job that updates this list must be stopped first, '
-      + 'otherwise both writers would fight over the same list.' };
-  }
   if (mode !== undefined) patch.mode = mode;
 
   const t = parseThresholds(body);

@@ -40,7 +40,6 @@ export function ListSyncDialog({
   const [maxRemovals, setMaxRemovals] = React.useState('20');
   const [maxChangePct, setMaxChangePct] = React.useState('10');
   const [mode, setMode] = React.useState<'simulate' | 'auto'>('simulate');
-  const [cronStopped, setCronStopped] = React.useState(false);
   const [testResult, setTestResult] = React.useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -49,7 +48,6 @@ export function ListSyncDialog({
   React.useEffect(() => {
     if (!open) return;
     setError(null);
-    setCronStopped(false);
     setListId('');
     setCfLists([]);
     setTestResult(null);
@@ -105,7 +103,6 @@ export function ListSyncDialog({
   };
 
   const taken = new Set(existing.map((s) => s.listId));
-  const modeSwitchToAuto = !!list && list.mode !== 'auto' && mode === 'auto';
 
   const save = async () => {
     setSaving(true);
@@ -118,7 +115,7 @@ export function ListSyncDialog({
     const res = list
       ? await cfFetch(`/api/cf-waf/list-syncs/${list.id}`, {
           method: 'PUT',
-          body: { connectionId, rule, mode, cronStopped: modeSwitchToAuto ? cronStopped : undefined, ...thresholds },
+          body: { connectionId, rule, mode, ...thresholds },
         })
       : await cfFetch('/api/cf-waf/list-syncs', {
           method: 'POST',
@@ -129,8 +126,7 @@ export function ListSyncDialog({
     onSaved();
   };
 
-  const valid = splitIps(ips).length > 0 && !!connectionId && (list || (!!integrationId && !!listId))
-    && (!modeSwitchToAuto || cronStopped);
+  const valid = splitIps(ips).length > 0 && !!connectionId && (list || (!!integrationId && !!listId));
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -227,12 +223,6 @@ export function ListSyncDialog({
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">Changing the rule puts the list back in simulation mode.</p>
-            </div>
-          )}
-          {modeSwitchToAuto && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-300 p-3">
-              <Checkbox id="ls-cron" className="mt-0.5" checked={cronStopped} onCheckedChange={(v) => setCronStopped(v === true)} />
-              <Label htmlFor="ls-cron" className="leading-snug">The cron script for this list is stopped</Label>
             </div>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}

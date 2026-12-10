@@ -20,6 +20,9 @@ export function unboundCommand(
   command: UnboundCommandText,
   opts: { timeoutMs?: number } = {},
 ): Promise<FlushResult> {
+  if (command !== 'status' && !/^flush_zone [a-z0-9_/.-]{1,253}$/.test(command)) {
+    return Promise.resolve({ ok: false, message: 'invalid command' });
+  }
   const timeoutMs = opts.timeoutMs ?? FLUSH_TIMEOUT_MS;
   return new Promise<FlushResult>((resolve) => {
     let done = false;
@@ -67,10 +70,13 @@ export function unboundCommand(
     });
     const onEnd = () => {
       const text = Buffer.concat(chunks).toString('utf8');
-      const rawFirst = (text.split('\n')[0] ?? '').trim();
+      const rawFirst = (text.split('\n').map((l) => l.trim()).find((l) => l !== '') ?? '');
       const first = safeLine(rawFirst);
       if (!text.trim()) return finish({ ok: false, message: 'connection closed without response' });
       if (/^error\b/i.test(rawFirst)) return finish({ ok: false, message: first || 'error' });
+      if (command !== 'status' && !/^ok\b/.test(rawFirst)) {
+        return finish({ ok: false, message: first || 'unexpected response' });
+      }
       return finish({ ok: true, message: first || 'ok' });
     };
     socket.on('end', onEnd);

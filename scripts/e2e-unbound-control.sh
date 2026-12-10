@@ -13,7 +13,7 @@ WORK=$(mktemp -d)
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 
-docker run -d --name "$NAME" -p 127.0.0.1::8953 alpine:3 sh -c '
+docker run -d --name "$NAME" -p 127.0.0.1::8953 alpine:3.22 sh -c '
   set -e
   apk add --no-cache unbound openssl >/dev/null
   unbound-control-setup >/dev/null 2>&1
@@ -48,13 +48,14 @@ docker cp "$NAME":/etc/unbound/unbound_server.pem "$WORK/server.pem"
 docker cp "$NAME":/etc/unbound/unbound_control.pem "$WORK/client.pem"
 docker cp "$NAME":/etc/unbound/unbound_control.key "$WORK/client.key"
 
-cat > "$WORK/run.ts" <<TS
+cat > "$WORK/run.ts" <<'TS'
 import fs from 'node:fs';
-import { unboundFlush, unboundStatus } from '$PWD/src/lib/resolver-flush/unbound-target';
-const rd = (f: string) => fs.readFileSync('$WORK/' + f, 'utf8');
-const cfg = { host: '127.0.0.1', port: $PORT, serverCert: rd('server.pem') };
-const secrets = { clientCert: rd('client.pem'), clientKey: rd('client.key') };
+const { E2E_REPO, E2E_WORK, E2E_PORT } = process.env as Record<string, string>;
+const rd = (f: string) => fs.readFileSync(`${E2E_WORK}/${f}`, 'utf8');
 (async () => {
+  const { unboundFlush, unboundStatus } = await import(`${E2E_REPO}/src/lib/resolver-flush/unbound-target`);
+  const cfg = { host: '127.0.0.1', port: Number(E2E_PORT), serverCert: rd('server.pem') };
+  const secrets = { clientCert: rd('client.pem'), clientKey: rd('client.key') };
   const status = await unboundStatus(cfg, secrets);
   console.log('status:', JSON.stringify(status));
   const flush = await unboundFlush(cfg, secrets, 'example.com');
@@ -63,4 +64,4 @@ const secrets = { clientCert: rd('client.pem'), clientKey: rd('client.key') };
   console.log('E2E OK');
 })();
 TS
-npx tsx "$WORK/run.ts"
+E2E_REPO="$PWD" E2E_WORK="$WORK" E2E_PORT="$PORT" npx tsx "$WORK/run.ts"

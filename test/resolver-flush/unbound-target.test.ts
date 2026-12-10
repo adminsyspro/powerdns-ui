@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
 import type { AddressInfo } from 'node:net';
-import { unboundFlush, unboundStatus } from '@/lib/resolver-flush/unbound-target';
+import { unboundCommand, unboundFlush, unboundStatus } from '@/lib/resolver-flush/unbound-target';
 import type { UnboundConfig, UnboundSecrets } from '@/lib/resolver-flush/types';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unbound-test-'));
@@ -93,6 +93,31 @@ async function main() {
     assert.strictEqual(r.ok, false);
     assert.strictEqual(received.length, before, 'server must not see any command from rejected clients');
 
+    // 8. realistic flush reply, truncated replies, leading blank line
+    scenario = reply('ok removed 3 rrsets, 1 messages and 0 key entries\n');
+    r = await unboundFlush(cfg, good, 'example.com');
+    assert.strictEqual(r.ok, true);
+    for (const bad of ['er', 'foo\n', '\nerror x\n', '']) {
+      scenario = reply(bad);
+      r = await unboundFlush(cfg, good, 'example.com');
+      assert.strictEqual(r.ok, false, JSON.stringify(bad));
+    }
+    scenario = reply('\nerror x\n');
+    assert.strictEqual((await unboundStatus(cfg, good)).ok, false);
+    scenario = reply('\nok\n');
+    assert.strictEqual((await unboundFlush(cfg, good, 'example.com')).ok, true);
+
+    // 9. hostile commands are rejected without connecting
+    const n = received.length;
+    for (const c of ['a\nflush_zone b', 'flush_zone a\nstatus', 'flush_zone a\r', 'flush_zone a b', 'flush_zone a;b',
+      'flush_zone ', 'flush_zone $(x)', 'status\n', 'reload']) {
+      const hr = await unboundCommand(cfg, good, c as 'status');
+      assert.deepStrictEqual(hr, { ok: false, message: 'invalid command' }, JSON.stringify(c));
+    }
+    assert.strictEqual(received.length, n, 'hostile command reached the server');
+    scenario = reply('ok\n');
+    assert.strictEqual((await unboundFlush(cfg, good, '0/25.2.0.192.in-addr.arpa')).ok, true);
+
     // 6. accepts and never answers: TLS-level
     scenario = () => undefined;
     let t0 = Date.now();
@@ -111,7 +136,8 @@ async function main() {
     assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
     // the client socket is destroyed: the server side sees it close
     await new Promise((res) => setTimeout(res, 100));
-    const open = [...sockets].filter((s) => !s.destroyed); assert.strictEqual(open.length, 0, `sockets left open: ${open.map((s) => s.constructor.name + (s.readable ? "R" : "") + (s.writable ? "W" : "")).join(",")}`);
+    const open = [...sockets].filter((s) => !s.destroyed);
+    assert.strictEqual(open.length, 0, `sockets left open: ${open.length}`);
     silent.close();
 
     // 6c. connection refused

@@ -97,6 +97,12 @@ export function getFlushTarget(id: string, db: Db = getDb()): FlushTargetView | 
   return r ? rowToView(r) : undefined;
 }
 
+/** Includes secrets and ignores `enabled`: a disabled target must still be testable. */
+export function getFlushTargetWithSecrets(id: string, db: Db = getDb()): FlushTargetFull | undefined {
+  const r = db.prepare('SELECT * FROM resolver_flush_targets WHERE id = ?').get(id) as Row | undefined;
+  return r ? rowToFull(r) : undefined;
+}
+
 export function listActiveFlushTargetsWithSecrets(opts: { autoOnly: boolean }, db: Db = getDb()): FlushTargetFull[] {
   const where = opts.autoOnly ? 'enabled = 1 AND auto_flush = 1' : 'enabled = 1';
   return (db.prepare(`SELECT * FROM resolver_flush_targets WHERE ${where} ORDER BY name, created_at`).all() as Row[]).map(rowToFull);

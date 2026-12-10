@@ -117,6 +117,16 @@ async function main() {
   assert.ok(s.sanitizeTargetInput('ftp', {}, req).error);
   assert.ok(s.sanitizeTargetInput('http', null, req).error);
 
+  const gt = s.createFlushTarget({
+    name: 'gt', kind: 'unbound', config: { host: 'ns9.example.com', port: 8953, serverCert: CERT },
+    secrets: { clientCert: CERT2, clientKey: KEY },
+  }, db);
+  const fullGt = s.getFlushTargetWithSecrets(gt.id, db)!;
+  assert.strictEqual((fullGt.secrets as { clientKey: string }).clientKey, KEY);
+  s.updateFlushTarget(gt.id, { enabled: false }, db);
+  assert.ok(s.getFlushTargetWithSecrets(gt.id, db), 'disabled target is still returned');
+  assert.strictEqual(s.getFlushTargetWithSecrets('missing', db), undefined);
+
   console.log('resolver-flush store: ok');
 }
 main().catch((e) => { console.error(e); process.exit(1); });

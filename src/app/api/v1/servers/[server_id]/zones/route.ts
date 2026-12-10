@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateProxyRequest, isAuthError, logProxy } from '@/lib/proxy/auth';
 import { filterZones, isReadOnly } from '@/lib/proxy/access-control';
-import { notifyPdnsWrite } from '@/lib/cf-lists/worker';
+import { afterZoneWrite } from '@/lib/zone-write-hooks';
 
 // GET /api/v1/servers/[server_id]/zones — list zones filtered by permissions
 export async function GET(request: NextRequest) {
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
       }
     );
 
-    if (response.ok) try { notifyPdnsWrite(connection.url); } catch { /* never block the response */ }
+    if (response.ok) try { afterZoneWrite({ serverUrl: connection.url, zone: typeof body?.name === 'string' ? body.name : null }); } catch { /* never block the response */ }
 
     const status = response.status;
     const data = await response.text();

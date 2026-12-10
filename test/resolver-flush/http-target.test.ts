@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import { EventEmitter } from 'node:events';
+import net from 'node:net';
 import { buildFlushUrl, httpFlush } from '@/lib/resolver-flush/http-target';
 import type { HttpConfig } from '@/lib/resolver-flush/types';
 
@@ -8,6 +9,8 @@ assert.strictEqual(
   'https://api.example/Clear/0%2F25.2.0.192.in-addr.arpa',
 );
 assert.throws(() => buildFlushUrl('https://api.example/Clear', 'a.example'));
+assert.throws(() => buildFlushUrl('https://{zone}/x', 'a.example'));
+assert.throws(() => buildFlushUrl('https://u:p@api.example/{zone}', 'a.example'));
 assert.throws(() => buildFlushUrl('ftp://api.example/{zone}', 'a.example'));
 
 type Opts = Record<string, unknown> & { headers?: Record<string, string>; method?: string };
@@ -44,7 +47,7 @@ async function main() {
   assert.strictEqual(m.fake.opts?.method, 'GET');
   assert.strictEqual(m.fake.url, 'https://api.example/Clear/a.example');
   assert.ok(!m.fake.opts?.headers || !('Authorization' in m.fake.opts.headers));
-  assert.ok(!('ca' in (m.fake.opts ?? {})) || m.fake.opts?.ca === undefined);
+  assert.strictEqual(m.fake.opts?.ca, undefined);
 
   // auth + ca + method
   m = makeRequest(respond(200));
@@ -89,6 +92,25 @@ async function main() {
   // invalid template -> failure, not throw
   r = await httpFlush({ ...base, urlTemplate: 'https://api.example/x' }, {}, 'a.example', { request: m.request });
   assert.strictEqual(r.ok, false);
+
+  // real sockets: server accepts and never answers
+  const sockets: net.Socket[] = [];
+  const srv = net.createServer((s) => { sockets.push(s); });
+  await new Promise<void>((res) => srv.listen(0, '127.0.0.1', res));
+  const port = (srv.address() as net.AddressInfo).port;
+  let t0 = Date.now();
+  r = await httpFlush({ urlTemplate: `http://127.0.0.1:${port}/{zone}`, method: 'GET' }, {}, 'a.example', { timeoutMs: 150 });
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.message.includes('timeout'), r.message);
+  assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
+  sockets.forEach((s) => s.destroy());
+  await new Promise<void>((res) => srv.close(() => res()));
+
+  // real connect phase against non-routable TEST-NET address (only the bound is asserted)
+  t0 = Date.now();
+  r = await httpFlush({ urlTemplate: 'http://192.0.2.1/{zone}', method: 'GET' }, {}, 'a.example', { timeoutMs: 300 });
+  assert.strictEqual(r.ok, false);
+  assert.ok(Date.now() - t0 < 2000, `connect phase took ${Date.now() - t0} ms`);
 
   console.log('ALL PASSED');
 }

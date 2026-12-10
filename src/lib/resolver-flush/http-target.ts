@@ -7,12 +7,16 @@ type RequestFn = typeof import('node:https').request;
 
 export function buildFlushUrl(urlTemplate: string, zone: string): string {
   if (!urlTemplate.includes('{zone}')) throw new Error('URL template must contain {zone}');
-  const url = urlTemplate.split('{zone}').join(encodeURIComponent(zone));
-  let parsed: URL;
-  try { parsed = new URL(url); } catch { throw new Error('Invalid URL template'); }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+  const placeholder = 'zone-placeholder';
+  let probe: URL;
+  try { probe = new URL(urlTemplate.split('{zone}').join(placeholder)); } catch { throw new Error('Invalid URL template'); }
+  if (probe.protocol !== 'http:' && probe.protocol !== 'https:') {
     throw new Error('URL template must be http or https');
   }
+  if (probe.hostname.includes(placeholder)) throw new Error('{zone} is not allowed in the host');
+  if (probe.username || probe.password) throw new Error('Credentials in the URL are not allowed');
+  const url = urlTemplate.split('{zone}').join(encodeURIComponent(zone));
+  try { new URL(url); } catch { throw new Error('Invalid URL template'); }
   return url;
 }
 
@@ -35,7 +39,14 @@ export function httpFlush(
   const timeoutMs = opts.timeoutMs ?? FLUSH_TIMEOUT_MS;
   return new Promise<FlushResult>((resolve) => {
     let done = false;
-    const finish = (r: FlushResult) => { if (!done) { done = true; resolve(r); } };
+    let deadline: NodeJS.Timeout | undefined;
+    let req: ClientRequest | undefined;
+    const finish = (r: FlushResult) => {
+      if (done) return;
+      done = true;
+      if (deadline) clearTimeout(deadline);
+      resolve(r);
+    };
 
     let url: string;
     let parsed: URL;
@@ -54,7 +65,6 @@ export function httpFlush(
     const requestFn: RequestFn = opts.request ?? ((parsed.protocol === 'http:' ? http.request : https.request) as RequestFn);
     const hide = [secrets.password ?? '', authB64];
 
-    let req: ClientRequest;
     try {
       req = requestFn(url, reqOpts, (res: IncomingMessage) => {
         const status = res.statusCode ?? 0;
@@ -80,11 +90,16 @@ export function httpFlush(
       return finish({ ok: false, message: (e as Error).message });
     }
 
-    req.setTimeout(timeoutMs, () => {
+    const r = req;
+    const onTimeout = () => {
       finish({ ok: false, message: `timeout after ${timeoutMs} ms` });
-      req.destroy();
-    });
-    req.on('error', (e: Error) => finish({ ok: false, message: e.message || 'request failed' }));
-    req.end();
+      r.destroy();
+    };
+    // Hard total deadline: covers connect, headers and a slow body.
+    deadline = setTimeout(onTimeout, timeoutMs);
+    if (done) clearTimeout(deadline);
+    r.setTimeout(timeoutMs, onTimeout);
+    r.on('error', (e: Error) => finish({ ok: false, message: e.message || 'request failed' }));
+    r.end();
   });
 }

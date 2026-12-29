@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import { EventEmitter } from 'node:events';
 import net from 'node:net';
 import { buildFlushUrl, httpFlush } from '@/lib/resolver-flush/http-target';
-import type { HttpConfig } from '@/lib/resolver-flush/types';
+import { UNBOUND_FLUSH_TIMEOUT_MS, type HttpConfig } from '@/lib/resolver-flush/types';
 
 assert.strictEqual(
   buildFlushUrl('https://api.example/Clear/{zone}', '0/25.2.0.192.in-addr.arpa'),
@@ -92,6 +92,12 @@ async function main() {
   assert.ok(r.message.includes('timeout'));
   assert.strictEqual(m.fake.destroyed, true);
   assert.strictEqual(m.fake.req._ms, 50);
+
+  // default deadline: HTTP flush services can take over 10 s, Unbound stays short
+  m = makeRequest(respond(200));
+  await httpFlush(base, {}, 'a.example', { request: m.request });
+  assert.strictEqual(m.fake.req._ms, 30000);
+  assert.strictEqual(UNBOUND_FLUSH_TIMEOUT_MS, 5000);
 
   // invalid template -> failure, not throw
   r = await httpFlush({ ...base, urlTemplate: 'https://api.example/x' }, {}, 'a.example', { request: m.request });

@@ -1,6 +1,6 @@
 import tls from 'node:tls';
 import type { TLSSocket } from 'node:tls';
-import { FLUSH_TIMEOUT_MS, type FlushResult, type UnboundConfig, type UnboundSecrets } from './types';
+import { UNBOUND_FLUSH_TIMEOUT_MS, type FlushResult, type UnboundConfig, type UnboundSecrets } from './types';
 
 export type UnboundCommandText = 'status' | `flush_zone ${string}`;
 
@@ -23,7 +23,7 @@ export function unboundCommand(
   if (command !== 'status' && !/^flush_zone [a-z0-9_/.-]{1,253}$/.test(command)) {
     return Promise.resolve({ ok: false, message: 'invalid command' });
   }
-  const timeoutMs = opts.timeoutMs ?? FLUSH_TIMEOUT_MS;
+  const timeoutMs = opts.timeoutMs ?? UNBOUND_FLUSH_TIMEOUT_MS;
   return new Promise<FlushResult>((resolve) => {
     let done = false;
     let deadline: NodeJS.Timeout | undefined;

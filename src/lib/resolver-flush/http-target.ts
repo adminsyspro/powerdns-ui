@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import type { ClientRequest, IncomingMessage } from 'node:http';
-import { FLUSH_TIMEOUT_MS, type FlushResult, type HttpConfig, type HttpSecrets } from './types';
+import { HTTP_FLUSH_TIMEOUT_MS, type FlushResult, type HttpConfig, type HttpSecrets } from './types';
 
 type RequestFn = typeof import('node:https').request;
 
@@ -36,7 +36,7 @@ export function httpFlush(
   zone: string,
   opts: { timeoutMs?: number; request?: RequestFn } = {},
 ): Promise<FlushResult> {
-  const timeoutMs = opts.timeoutMs ?? FLUSH_TIMEOUT_MS;
+  const timeoutMs = opts.timeoutMs ?? HTTP_FLUSH_TIMEOUT_MS;
   return new Promise<FlushResult>((resolve) => {
     let done = false;
     let deadline: NodeJS.Timeout | undefined;

@@ -80,9 +80,16 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
     if (userRole !== undefined) { fields.push('role = ?'); values.push(userRole); }
     if (active !== undefined) { fields.push('active = ?'); values.push(active ? 1 : 0); }
 
-    if (password && password.length > 0) {
+    const roleChanged = userRole !== undefined && userRole !== existing.role;
+    const passwordChanged = Boolean(password && password.length > 0);
+
+    if (passwordChanged) {
       const hash = await hashPassword(password);
       fields.push('password_hash = ?'); values.push(hash);
+    }
+
+    if (roleChanged || passwordChanged) {
+      fields.push('session_version = session_version + 1');
     }
 
     fields.push('updated_at = unixepoch()');

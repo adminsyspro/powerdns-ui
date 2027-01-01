@@ -52,11 +52,11 @@ export function getAuthContextFromHeaders(req: NextRequest): AuthContext | null 
 
   const headerSv = Number(req.headers.get('x-user-session-version') ?? '0');
   const row = getDb()
-    .prepare('SELECT session_version FROM users WHERE id = ? AND active = 1')
-    .get(userId) as { session_version: number } | undefined;
+    .prepare('SELECT session_version, role FROM users WHERE id = ? AND active = 1')
+    .get(userId) as { session_version: number; role: UserRole } | undefined;
   if (!row || row.session_version !== headerSv) return null;
 
-  return { userId, username, role, groupSlugs };
+  return { userId, username, role: row.role, groupSlugs };
 }
 
 export function requireAuth(ctx: AuthContext | null): AuthContext {

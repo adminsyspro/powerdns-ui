@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
 import { hashPassword } from '@/lib/auth/password';
 import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
+import { renewSessionOn } from '@/lib/auth/session';
 import { logActivity, actorFromRequest } from '@/lib/activity/log';
+import type { UserRole } from '@/types/powerdns';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -112,7 +114,11 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
         details: changes || 'profile updated',
       });
     }
-    return NextResponse.json(toUserResponse(row));
+    const response = NextResponse.json(toUserResponse(row));
+    if (id === ctx.userId && (roleChanged || passwordChanged)) {
+      await renewSessionOn(response, { ...row, role: row.role as UserRole });
+    }
+    return response;
   } catch (e) {
     return authzErrorResponse(e);
   }

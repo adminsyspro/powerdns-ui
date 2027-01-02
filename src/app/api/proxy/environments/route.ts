@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
+import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
 import { generateProxyToken, hashToken } from '@/lib/proxy/token';
 import type { ProxyEnvironmentRow } from '@/types/proxy';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
@@ -21,9 +22,10 @@ function toResponse(row: ProxyEnvironmentRow, zoneCount?: number) {
 
 // GET /api/proxy/environments
 export async function GET(request: NextRequest) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  try {
+    requireAdmin(request);
+  } catch (e) {
+    return authzErrorResponse(e);
   }
 
   const db = getDb();
@@ -40,9 +42,10 @@ export async function GET(request: NextRequest) {
 
 // POST /api/proxy/environments
 export async function POST(request: NextRequest) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  try {
+    requireAdmin(request);
+  } catch (e) {
+    return authzErrorResponse(e);
   }
 
   const body = await request.json();

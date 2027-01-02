@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import type { NextRequest, NextResponse } from 'next/server';
 import { SignJWT, jwtVerify } from 'jose';
 import type { User, UserRole } from '@/types/powerdns';
 import { getDb } from '@/lib/cache/db';
@@ -75,15 +76,46 @@ export async function getSession(): Promise<SessionPayload | null> {
   return verifySession(token);
 }
 
-export async function setSessionCookie(token: string): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set(COOKIE_NAME, token, {
+/**
+ * The request's session, checked against the DB: null when the JWT is missing or
+ * invalid, the user is gone/disabled, or the session has been revoked. The role
+ * is the current one from the DB.
+ */
+export async function getActiveSession(request: NextRequest): Promise<SessionPayload | null> {
+  const token = request.cookies.get(COOKIE_NAME)?.value;
+  const session = token ? await verifySession(token) : null;
+  if (!session) return null;
+  const row = getDb()
+    .prepare('SELECT session_version, role FROM users WHERE id = ? AND active = 1')
+    .get(session.userId) as { session_version: number; role: UserRole } | undefined;
+  if (!row || row.session_version !== (session.sv ?? 0)) return null;
+  return { ...session, role: row.role };
+}
+
+function sessionCookieOptions() {
+  return {
     httpOnly: true,
     secure: process.env.FORCE_HTTPS === 'true',
-    sameSite: 'lax',
+    sameSite: 'lax' as const,
     maxAge: SESSION_DURATION / 1000,
     path: '/',
-  });
+  };
+}
+
+export async function setSessionCookie(token: string): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set(COOKIE_NAME, token, sessionCookieOptions());
+}
+
+/**
+ * Sign the caller in again on `response` after a change to their own account
+ * revoked their sessions: this browser stays signed in, the others do not.
+ */
+export async function renewSessionOn(
+  response: NextResponse,
+  user: Parameters<typeof createSession>[0]
+): Promise<void> {
+  response.cookies.set(COOKIE_NAME, await createSession(user), sessionCookieOptions());
 }
 
 export async function clearSession(): Promise<void> {

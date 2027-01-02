@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
 import { hashPassword } from '@/lib/auth/password';
 import { getAuthContextFromHeaders } from '@/lib/auth/authz';
+import { renewSessionOn } from '@/lib/auth/session';
+import type { UserRole } from '@/types/powerdns';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
 
 interface UserRow {
@@ -114,7 +116,7 @@ export async function PUT(request: NextRequest) {
   }
 
   const row = db.prepare('SELECT id, username, email, firstname, lastname, role, active, auth_type, avatar, created_at, updated_at FROM users WHERE id = ?').get(userId) as UserRow;
-  return NextResponse.json({
+  const response = NextResponse.json({
     id: row.id,
     username: row.username,
     email: row.email,
@@ -127,4 +129,8 @@ export async function PUT(request: NextRequest) {
     created_at: new Date(row.created_at * 1000).toISOString(),
     updated_at: new Date(row.updated_at * 1000).toISOString(),
   });
+  if (newPassword) {
+    await renewSessionOn(response, { ...row, role: row.role as UserRole });
+  }
+  return response;
 }

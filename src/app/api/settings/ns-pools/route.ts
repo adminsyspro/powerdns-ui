@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
+import { authzErrorResponse, getAuthContextFromHeaders, requireAdmin, requireRole } from '@/lib/auth/authz';
 import { normalizeNameserverPools } from '@/lib/ns-pools';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
 
@@ -18,18 +19,20 @@ function readPools() {
 }
 
 export async function GET(request: NextRequest) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator' && role !== 'Operator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  try {
+    requireRole(getAuthContextFromHeaders(request), 'Administrator', 'Operator');
+  } catch (e) {
+    return authzErrorResponse(e);
   }
 
   return NextResponse.json({ pools: readPools() });
 }
 
 export async function PUT(request: NextRequest) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  try {
+    requireAdmin(request);
+  } catch (e) {
+    return authzErrorResponse(e);
   }
 
   let body: { pools?: unknown };

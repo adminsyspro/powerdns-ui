@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
+import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
 
 interface LogRow {
   id: number;
@@ -19,9 +20,10 @@ interface LogRow {
 
 // GET /api/proxy/logs?page=1&pageSize=50&env=&status=&since=
 export async function GET(request: NextRequest) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  try {
+    requireAdmin(request);
+  } catch (e) {
+    return authzErrorResponse(e);
   }
 
   const { searchParams } = new URL(request.url);

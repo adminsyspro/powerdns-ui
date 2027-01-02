@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
+import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
 import type { ProxyZonePermissionRow, ProxyRecordRuleRow } from '@/types/proxy';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
 
@@ -28,9 +29,10 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; zonePermId: string }> }
 ) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  try {
+    requireAdmin(request);
+  } catch (e) {
+    return authzErrorResponse(e);
   }
 
   const { id, zonePermId } = await params;
@@ -113,9 +115,10 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; zonePermId: string }> }
 ) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  try {
+    requireAdmin(request);
+  } catch (e) {
+    return authzErrorResponse(e);
   }
 
   const { id, zonePermId } = await params;

@@ -26,6 +26,9 @@ function resolveStoredConnection(connectionId: string | null): { url: string; ap
   return { url: row.url, apiKey: decrypt(row.api_key) };
 }
 
+/** A PowerDNS server name: no "/", "?" or "#", and not a dot segment. */
+const SERVER_ID_RE = /^[\w-]+(?:\.[\w-]+)*$/;
+
 /**
  * Resolves the PowerDNS connection info for a request.
  *
@@ -35,10 +38,13 @@ function resolveStoredConnection(connectionId: string | null): { url: string; ap
  * authenticated user point the proxy at an arbitrary server (or read the
  * master key) and bypass zone-level RBAC. `x-pdns-server-id` is only the
  * PowerDNS *server name* used in API paths (not a secret), defaulting to
- * "localhost". Env vars are used only when no connection is stored.
+ * "localhost". It is client-supplied, so anything that is not a plain name is
+ * ignored: it could otherwise rewrite the API path and reach a zone the caller
+ * was not authorized for. Env vars are used only when no connection is stored.
  */
 export function getConnectionFromRequest(request: NextRequest) {
-  const serverId = request.headers.get('x-pdns-server-id') || 'localhost';
+  const requestedServerId = request.headers.get('x-pdns-server-id') ?? '';
+  const serverId = SERVER_ID_RE.test(requestedServerId) ? requestedServerId : 'localhost';
   const connectionId = request.headers.get('x-pdns-connection-id');
 
   const stored = resolveStoredConnection(connectionId);

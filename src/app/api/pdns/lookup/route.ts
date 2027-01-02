@@ -1,17 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import dns from 'dns/promises';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { getAuthContextFromHeaders, requireAuth, authzErrorResponse } from '@/lib/auth/authz';
+import { normalizeZoneName } from '@/lib/resolver-flush/zone-name';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 // GET /api/pdns/lookup?domain=example.com
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const domain = searchParams.get('domain')?.replace(/\.$/, '');
+  try {
+    requireAuth(getAuthContextFromHeaders(request));
+  } catch (e) {
+    return authzErrorResponse(e);
+  }
 
-  if (!domain) {
+  const { searchParams } = new URL(request.url);
+  const rawDomain = searchParams.get('domain');
+  if (!rawDomain) {
     return NextResponse.json({ error: 'domain parameter required' }, { status: 400 });
+  }
+
+  const domain = normalizeZoneName(rawDomain);
+  // Extract the registrable domain (last 2 parts for most TLDs)
+  const registrable = domain?.split('.').slice(-2).join('.');
+  // A leading dash would be read by whois as an option.
+  if (!domain || !registrable || registrable.startsWith('-')) {
+    return NextResponse.json({ error: 'Invalid domain' }, { status: 400 });
   }
 
   const result: {
@@ -34,13 +49,8 @@ export async function GET(request: NextRequest) {
 
   // WHOIS lookup for expiration
   try {
-    // Extract the registrable domain (last 2 parts for most TLDs)
-    const parts = domain.split('.');
-    const registrable = parts.length >= 2 ? parts.slice(-2).join('.') : domain;
-
-    const { stdout } = await execAsync(`whois ${registrable} 2>/dev/null`, {
-      timeout: 10000,
-    });
+    // SECURITY: no shell, the name is passed as a single argument.
+    const { stdout } = await execFileAsync('whois', [registrable], { timeout: 10000 });
 
     // Parse expiration date — try common WHOIS field names
     const expiryPatterns = [

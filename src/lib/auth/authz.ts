@@ -174,3 +174,17 @@ export function authzErrorResponse(e: unknown): NextResponse {
   }
   throw e;
 }
+
+/**
+ * Role gate for handlers without a surrounding try/catch: the 401/403 response to
+ * return, or null when the request has a live session with one of `roles`.
+ * Usage: `const denied = denyUnlessRole(request, 'Administrator'); if (denied) return denied;`
+ */
+export function denyUnlessRole(req: NextRequest, ...roles: UserRole[]): NextResponse | null {
+  try {
+    requireRole(getAuthContextFromHeaders(req), ...roles);
+    return null;
+  } catch (e) {
+    return authzErrorResponse(e);
+  }
+}

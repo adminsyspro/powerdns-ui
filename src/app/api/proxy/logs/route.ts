@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
-import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
+import { denyUnlessRole } from '@/lib/auth/authz';
 
 interface LogRow {
   id: number;
@@ -20,11 +20,8 @@ interface LogRow {
 
 // GET /api/proxy/logs?page=1&pageSize=50&env=&status=&since=
 export async function GET(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const { searchParams } = new URL(request.url);
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1'));

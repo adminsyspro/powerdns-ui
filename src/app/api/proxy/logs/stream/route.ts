@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getDb } from '@/lib/cache/db';
-import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
+import { denyUnlessRole } from '@/lib/auth/authz';
 
 interface LogRow {
   id: number;
@@ -20,11 +20,8 @@ interface LogRow {
 
 // GET /api/proxy/logs/stream — SSE endpoint for live proxy logs
 export async function GET(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const encoder = new TextEncoder();
   let lastId = 0;

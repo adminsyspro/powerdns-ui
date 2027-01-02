@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
-import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
+import { denyUnlessRole } from '@/lib/auth/authz';
 import { encrypt, decrypt } from '@/lib/crypto';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
 
@@ -19,11 +19,8 @@ const ENCRYPTED_KEYS = ['ldap_bind_password'];
 
 // GET /api/settings/ldap
 export async function GET(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const db = getDb();
   const rows = db.prepare(
@@ -49,11 +46,8 @@ export async function GET(request: NextRequest) {
 
 // PUT /api/settings/ldap
 export async function PUT(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const body = await request.json();
   const db = getDb();

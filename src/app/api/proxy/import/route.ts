@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
-import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
+import { denyUnlessRole } from '@/lib/auth/authz';
 import yaml from 'js-yaml';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
 
@@ -25,11 +25,8 @@ interface ProxyConfig {
 
 // POST /api/proxy/import
 export async function POST(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const body = await request.json();
   const { configYaml } = body;

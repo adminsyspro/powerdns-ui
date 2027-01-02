@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
-import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
+import { denyUnlessRole } from '@/lib/auth/authz';
 import { generateProxyToken, hashToken } from '@/lib/proxy/token';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
 
@@ -9,11 +9,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const { id } = await params;
   const db = getDb();

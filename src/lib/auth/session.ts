@@ -88,7 +88,7 @@ export async function getActiveSession(request: NextRequest): Promise<SessionPay
   const row = getDb()
     .prepare('SELECT session_version, role FROM users WHERE id = ? AND active = 1')
     .get(session.userId) as { session_version: number; role: UserRole } | undefined;
-  if (!row || row.session_version !== (session.sv ?? 0)) return null;
+  if (row?.session_version !== (session.sv ?? 0)) return null;
   return { ...session, role: row.role };
 }
 

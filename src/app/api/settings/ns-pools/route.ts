@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
-import { authzErrorResponse, getAuthContextFromHeaders, requireAdmin, requireRole } from '@/lib/auth/authz';
+import { denyUnlessRole } from '@/lib/auth/authz';
 import { normalizeNameserverPools } from '@/lib/ns-pools';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
 
@@ -19,21 +19,15 @@ function readPools() {
 }
 
 export async function GET(request: NextRequest) {
-  try {
-    requireRole(getAuthContextFromHeaders(request), 'Administrator', 'Operator');
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator', 'Operator');
+  if (denied) return denied;
 
   return NextResponse.json({ pools: readPools() });
 }
 
 export async function PUT(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   let body: { pools?: unknown };
   try {

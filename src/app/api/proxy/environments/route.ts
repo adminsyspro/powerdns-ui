@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
-import { requireAdmin, authzErrorResponse } from '@/lib/auth/authz';
+import { denyUnlessRole } from '@/lib/auth/authz';
 import { generateProxyToken, hashToken } from '@/lib/proxy/token';
 import type { ProxyEnvironmentRow } from '@/types/proxy';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
@@ -22,11 +22,8 @@ function toResponse(row: ProxyEnvironmentRow, zoneCount?: number) {
 
 // GET /api/proxy/environments
 export async function GET(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const db = getDb();
   const rows = db.prepare(
@@ -42,11 +39,8 @@ export async function GET(request: NextRequest) {
 
 // POST /api/proxy/environments
 export async function POST(request: NextRequest) {
-  try {
-    requireAdmin(request);
-  } catch (e) {
-    return authzErrorResponse(e);
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const body = await request.json();
   const { name, description, fullAccess, readOnly, zones } = body as {

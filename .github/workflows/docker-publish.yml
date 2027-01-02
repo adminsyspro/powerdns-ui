@@ -22,9 +22,39 @@ env:
 
 jobs:
   # ========================================
+  # Type check and tests, on the Node version of the Docker image
+  # ========================================
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # Same install as the Dockerfile: no third-party lifecycle scripts.
+      - name: Install dependencies
+        run: npm ci --ignore-scripts && npm rebuild better-sqlite3
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+  # ========================================
   # Build and Push Docker Image
   # ========================================
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read

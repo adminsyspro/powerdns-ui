@@ -84,13 +84,14 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
 
     const roleChanged = userRole !== undefined && userRole !== existing.role;
     const passwordChanged = Boolean(password && password.length > 0);
+    const activeChanged = active !== undefined && Boolean(active) !== (existing.active === 1);
 
     if (passwordChanged) {
       const hash = await hashPassword(password);
       fields.push('password_hash = ?'); values.push(hash);
     }
 
-    if (roleChanged || passwordChanged) {
+    if (roleChanged || passwordChanged || activeChanged) {
       fields.push('session_version = session_version + 1');
     }
 

@@ -92,19 +92,14 @@ export async function getActiveSession(request: NextRequest): Promise<SessionPay
   return { ...session, role: row.role };
 }
 
-function sessionCookieOptions() {
-  return {
+export function setSessionCookie(response: NextResponse, token: string): void {
+  response.cookies.set(COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.FORCE_HTTPS === 'true',
-    sameSite: 'lax' as const,
+    sameSite: 'lax',
     maxAge: SESSION_DURATION / 1000,
     path: '/',
-  };
-}
-
-export async function setSessionCookie(token: string): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set(COOKIE_NAME, token, sessionCookieOptions());
+  });
 }
 
 /**
@@ -115,7 +110,7 @@ export async function renewSessionOn(
   response: NextResponse,
   user: Parameters<typeof createSession>[0]
 ): Promise<void> {
-  response.cookies.set(COOKIE_NAME, await createSession(user), sessionCookieOptions());
+  setSessionCookie(response, await createSession(user));
 }
 
 export async function clearSession(): Promise<void> {

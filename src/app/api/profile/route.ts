@@ -62,7 +62,7 @@ export async function PUT(request: NextRequest) {
   const { email, firstname, lastname, currentPassword, newPassword } = body;
 
   const db = getDb();
-  const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as (UserRow & { password_hash: string }) | undefined;
+  const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as (UserRow & { password_hash: string; session_version: number }) | undefined;
   if (!existing) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 });
   }
@@ -102,7 +102,14 @@ export async function PUT(request: NextRequest) {
   fields.push('updated_at = unixepoch()');
 
   if (fields.length > 1) {
-    db.prepare(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`).run(...values, userId);
+    // Nothing is saved if the account was reset or revoked since it was read:
+    // computing the password hash takes long enough for that to happen.
+    const { changes } = db
+      .prepare(`UPDATE users SET ${fields.join(', ')} WHERE id = ? AND session_version = ?`)
+      .run(...values, userId, existing.session_version);
+    if (changes === 0) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     logActivity({
       ...actorFromHeaders(request),
       action: 'update', resourceType: 'user',

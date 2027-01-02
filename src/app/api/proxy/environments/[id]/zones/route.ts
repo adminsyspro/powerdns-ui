@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
+import { denyUnlessRole } from '@/lib/auth/authz';
 import { getZonePermissions } from '@/lib/proxy/access-control';
 import type { ProxyZonePermissionRow, ProxyRecordRuleRow } from '@/types/proxy';
 import { logActivity, actorFromHeaders } from '@/lib/activity/log';
@@ -9,10 +10,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const { id } = await params;
   const db = getDb();
@@ -30,10 +29,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const role = request.headers.get('x-user-role');
-  if (role !== 'Administrator') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
+  const denied = denyUnlessRole(request, 'Administrator');
+  if (denied) return denied;
 
   const { id } = await params;
   const db = getDb();

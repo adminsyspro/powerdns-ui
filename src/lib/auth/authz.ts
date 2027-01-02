@@ -52,11 +52,11 @@ export function getAuthContextFromHeaders(req: NextRequest): AuthContext | null 
 
   const headerSv = Number(req.headers.get('x-user-session-version') ?? '0');
   const row = getDb()
-    .prepare('SELECT session_version FROM users WHERE id = ? AND active = 1')
-    .get(userId) as { session_version: number } | undefined;
+    .prepare('SELECT session_version, role FROM users WHERE id = ? AND active = 1')
+    .get(userId) as { session_version: number; role: UserRole } | undefined;
   if (!row || row.session_version !== headerSv) return null;
 
-  return { userId, username, role, groupSlugs };
+  return { userId, username, role: row.role, groupSlugs };
 }
 
 export function requireAuth(ctx: AuthContext | null): AuthContext {
@@ -173,4 +173,18 @@ export function authzErrorResponse(e: unknown): NextResponse {
     return NextResponse.json({ error: e.message }, { status: e.status });
   }
   throw e;
+}
+
+/**
+ * Role gate for handlers without a surrounding try/catch: the 401/403 response to
+ * return, or null when the request has a live session with one of `roles`.
+ * Usage: `const denied = denyUnlessRole(request, 'Administrator'); if (denied) return denied;`
+ */
+export function denyUnlessRole(req: NextRequest, ...roles: UserRole[]): NextResponse | null {
+  try {
+    requireRole(getAuthContextFromHeaders(req), ...roles);
+    return null;
+  } catch (e) {
+    return authzErrorResponse(e);
+  }
 }

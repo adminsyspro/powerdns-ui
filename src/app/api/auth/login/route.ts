@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/cache/db';
 import { verifyPassword } from '@/lib/auth/password';
-import { createSession, setSessionCookie, clearSession, getSession } from '@/lib/auth/session';
+import { createSession, setSessionCookie, clearSession, getSession, getActiveSession } from '@/lib/auth/session';
 import { logActivity, clientIp } from '@/lib/activity/log';
 import type { User, UserRole } from '@/types/powerdns';
 
@@ -131,9 +131,10 @@ export async function DELETE(request: NextRequest) {
   return NextResponse.json({ success: true });
 }
 
-// GET /api/auth/login (get current session)
-export async function GET() {
-  const session = await getSession();
+// GET /api/auth/login (get current session). The dashboard sends the user to
+// /login on a 401, so a revoked session must not be reported as signed in.
+export async function GET(request: NextRequest) {
+  const session = await getActiveSession(request);
 
   if (!session) {
     return NextResponse.json({ user: null }, { status: 401 });

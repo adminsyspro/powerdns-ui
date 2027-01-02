@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as client from 'openid-client';
 import { getDb } from '@/lib/cache/db';
-import { createSession } from '@/lib/auth/session';
+import { createSession, setSessionCookie } from '@/lib/auth/session';
 import { logActivity, clientIp } from '@/lib/activity/log';
 import {
   getOidcConfig,
@@ -13,8 +13,6 @@ import {
   syncOidcGroups,
 } from '@/lib/auth/oidc';
 import type { UserRole } from '@/types/powerdns';
-
-const SESSION_MAX_AGE = 24 * 60 * 60; // 24 hours in seconds
 
 interface UserRow {
   id: string;
@@ -160,17 +158,8 @@ export async function GET(request: NextRequest) {
 
     logActivity({ actorId: userId, actorName: username, actorIp: clientIp(request), action: 'login', resourceType: 'session', resourceName: username });
 
-    // Set session cookie directly on the redirect response.
-    // (setSessionCookie uses next/headers cookies() which writes to the current
-    //  request context and may not attach to a separately constructed NextResponse redirect.)
     const redirectRes = clearFlowCookies(NextResponse.redirect(new URL('/dashboard', base)));
-    redirectRes.cookies.set('pdns-session', token, {
-      httpOnly: true,
-      secure: process.env.FORCE_HTTPS === 'true',
-      sameSite: 'lax',
-      maxAge: SESSION_MAX_AGE,
-      path: '/',
-    });
+    setSessionCookie(redirectRes, token);
     return redirectRes;
   } catch {
     return clearFlowCookies(loginError(base, 'oidc_error'));

@@ -25,7 +25,6 @@ export async function GET(request: NextRequest) {
 
   const encoder = new TextEncoder();
   let lastId = 0;
-  let closed = false;
 
   // Get latest ID as starting point
   try {
@@ -41,13 +40,22 @@ export async function GET(request: NextRequest) {
       // Send initial keepalive
       controller.enqueue(encoder.encode(': connected\n\n'));
 
-      const interval = setInterval(() => {
-        if (closed) {
-          clearInterval(interval);
-          return;
-        }
+      let closed = false;
+      const stop = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(interval);
+        controller.close();
+      };
 
+      const interval = setInterval(() => {
         try {
+          // The stream outlives the check above: end it once access is revoked.
+          if (denyUnlessRole(request, 'Administrator')) {
+            stop();
+            return;
+          }
+
           const db = getDb();
           const rows = db.prepare(
             'SELECT * FROM proxy_logs WHERE id > ? ORDER BY id ASC LIMIT 50'
@@ -83,11 +91,7 @@ export async function GET(request: NextRequest) {
       }, 2000); // Poll every 2 seconds
 
       // Clean up on abort
-      request.signal.addEventListener('abort', () => {
-        closed = true;
-        clearInterval(interval);
-        controller.close();
-      });
+      request.signal.addEventListener('abort', stop);
     },
   });
 

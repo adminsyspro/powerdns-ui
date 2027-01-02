@@ -77,14 +77,19 @@ export async function POST(request: NextRequest) {
 
       if (row && row.password_hash) {
         const valid = await verifyPassword(password, row.password_hash);
-        if (valid) {
+        // Read the account again: it may have been reset or disabled while the
+        // password was being checked, and the new session must not survive that.
+        const current = valid
+          ? db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(row.id) as UserRow | undefined
+          : undefined;
+        if (current?.password_hash === row.password_hash) {
           user = {
-            id: row.id,
-            username: row.username,
-            email: row.email,
-            firstname: row.firstname,
-            lastname: row.lastname,
-            role: row.role as UserRole,
+            id: current.id,
+            username: current.username,
+            email: current.email,
+            firstname: current.firstname,
+            lastname: current.lastname,
+            role: current.role as UserRole,
           };
         }
       }
@@ -99,11 +104,10 @@ export async function POST(request: NextRequest) {
     const userRow = db.prepare('SELECT avatar FROM users WHERE id = ?').get(user.id) as { avatar: string | null } | undefined;
 
     const token = await createSession(user);
-    await setSessionCookie(token);
 
     logActivity({ actorId: user.id, actorName: user.username, actorIp: clientIp(request), action: 'login', resourceType: 'session', resourceName: user.username });
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       user: {
         id: user.id,
         username: user.username,
@@ -115,6 +119,8 @@ export async function POST(request: NextRequest) {
       },
       token,
     });
+    setSessionCookie(response, token);
+    return response;
   } catch (error) {
     console.error('Login error:', error);
     return NextResponse.json({ error: 'Authentication failed' }, { status: 500 });
@@ -199,11 +205,14 @@ async function tryLDAPAuth(
     const result = await client.authenticate(username, password);
     if (!result) return false;
 
-    // Sync LDAP attributes (email, name, avatar, role) on each login
+    // Sync LDAP attributes (email, name, avatar, role) on each login. A new role
+    // revokes the sessions opened with the previous one.
     const role = client.getUserRole(result.groups);
     db.prepare(
-      `UPDATE users SET email = ?, firstname = ?, lastname = ?, avatar = ?, role = ?, updated_at = unixepoch() WHERE username = ?`
-    ).run(result.email, result.firstName, result.lastName, result.avatar || null, role, username);
+      `UPDATE users SET email = ?, firstname = ?, lastname = ?, avatar = ?, role = ?,
+         session_version = session_version + (role <> ?), updated_at = unixepoch()
+       WHERE username = ?`
+    ).run(result.email, result.firstName, result.lastName, result.avatar || null, role, role, username);
 
     return true;
   } catch (err) {
